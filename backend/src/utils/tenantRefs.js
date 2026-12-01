@@ -1,5 +1,6 @@
 const { Op } = require("sequelize");
 const { tenantStorage } = require("./tenantStorage");
+const { contactoVigente } = require("./contactoVigente");
 
 /**
  * Referencias entre empresas.
@@ -17,6 +18,8 @@ const { tenantStorage } = require("./tenantStorage");
  * - Solo con sesión de empresa (sin `bypass_tenant`): tareas de plataforma y procesos sin
  *   request no se tocan.
  * - Solo las llaves que cambian; lo ya guardado no se revisa en cada update.
+ * - Un contacto que ya no existe porque se fusionó con otro (services/customers/fusion.js) se
+ *   cambia por el que se conservó: una venta hecha sin conexión con el contacto viejo no se pierde.
  * - Lo verificado queda en el contexto del request: una venta de 20 líneas del mismo producto
  *   consulta el producto una vez.
  */
@@ -52,7 +55,7 @@ function installRefHooks(db, tenantModels) {
     { status: 400, isOperational: true },
   );
 
-  const verificar = async (model, valores, cambiado, transaction) => {
+  const verificar = async (model, valores, cambiado, transaction, asignar) => {
     const store = tenantStorage.getStore();
     if (!store || !store.company_id || store.bypass_tenant) return;
     for (const { fk, target, pk } of referencias(model)) {
@@ -70,7 +73,15 @@ function installRefHooks(db, tenantModels) {
           transaction,
         }),
       );
-      if (!n) throw error(fk);
+      if (!n) {
+        const vigente = target.name === "Customer"
+          ? await contactoVigente(target.sequelize, val, store.company_id, transaction)
+          : null;
+        if (!vigente) throw error(fk);
+        asignar(fk, vigente);
+        store.refsVerificadas.add(`${target.name}:${vigente}`);
+        continue;
+      }
       store.refsVerificadas.add(clave);
     }
   };
@@ -78,12 +89,16 @@ function installRefHooks(db, tenantModels) {
   for (const model of Object.values(db)) {
     if (!model || typeof model.addHook !== "function" || !model.associations) continue;
     model.addHook("beforeSave", (instance, options) =>
-      verificar(model, instance.dataValues, instance.isNewRecord ? null : (fk) => instance.changed(fk), options.transaction));
+      verificar(model, instance.dataValues, instance.isNewRecord ? null : (fk) => instance.changed(fk), options.transaction,
+        (fk, id) => instance.set(fk, id)));
     model.addHook("beforeBulkCreate", async (instances, options) => {
-      for (const instance of instances) await verificar(model, instance.dataValues, null, options.transaction);
+      for (const instance of instances) {
+        await verificar(model, instance.dataValues, null, options.transaction, (fk, id) => instance.set(fk, id));
+      }
     });
     model.addHook("beforeBulkUpdate", (options) =>
-      verificar(model, options.attributes || {}, null, options.transaction));
+      verificar(model, options.attributes || {}, null, options.transaction,
+        (fk, id) => { options.attributes[fk] = id; }));
   }
 }
 

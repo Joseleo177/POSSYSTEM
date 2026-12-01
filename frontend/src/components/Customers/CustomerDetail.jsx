@@ -8,6 +8,7 @@ import SaleDetailModal from "./SaleDetailModal";
 import BulkPaymentModal from "./BulkPaymentModal";
 import PriorDebtModal from "./PriorDebtModal";
 import CruceCuentas from "./CruceCuentas";
+import FusionarModal from "./FusionarModal";
 import Segmented from "../ui/Segmented";
 import PurchaseDetailModal from "../Contabilidad/PurchaseDetailModal";
 import PurchasePaymentModal from "../purchases/PurchasePaymentModal";
@@ -77,6 +78,8 @@ export default function CustomerDetail({ detail, pending, paid, paidTotal, paidP
     const [refunding, setRefunding] = useState(false);
     // Lo que debía antes del sistema (el cuaderno del fiado). Ver PriorDebtModal.
     const [showPriorDebt, setShowPriorDebt] = useState(false);
+    // Unir este contacto con su duplicado. Ver FusionarModal.
+    const [showFusion, setShowFusion] = useState(false);
 
     // La devolución genera un egreso, y un egreso es de una sucursal: de ella salen los
     // billetes y en su arqueo tienen que aparecer. Con una sola sucursal se preselecciona y
@@ -253,21 +256,29 @@ export default function CustomerDetail({ detail, pending, paid, paidTotal, paidP
 
             {/* ── Barra superior ── */}
             <div className="shrink-0 px-4 sm:px-5 pt-3 pb-2 flex justify-between items-center print-hidden">
-                <button onClick={onClose} className="flex items-center gap-1.5 h-8 -ml-1 px-1 text-[13px] font-medium text-content-subtle hover:text-content dark:hover:text-white transition-colors">
+                <button onClick={onClose} aria-label="Volver a Contactos" className="flex items-center gap-1.5 h-8 min-w-8 -ml-1 px-1 text-[13px] font-medium text-content-subtle hover:text-content dark:hover:text-white transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M15 19l-7-7 7-7"/></svg>
-                    Contactos
+                    {/* En el teléfono, solo la flecha: la ficha del cliente lleva cinco botones. */}
+                    <span className="hidden sm:inline">Contactos</span>
                 </button>
-                <div className="flex gap-2">
+                <div className="flex gap-1.5 sm:gap-2">
                     {esCliente && can("customers.prior_debt") && (
                         <button onClick={() => setShowPriorDebt(true)} title="Cargar lo que debía antes del sistema" className="btn-outline h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5 whitespace-nowrap">
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14"/></svg>
-                            Deuda anterior
+                            {/* En el teléfono, corto: con Fusionar son cinco botones. */}
+                            <span className="sm:hidden">Deuda</span><span className="hidden sm:inline">Deuda anterior</span>
                         </button>
                     )}
                     {onEdit && can("customers.edit") && (
                         <button onClick={() => onEdit(detail)} title="Editar datos del contacto" aria-label="Editar datos del contacto" className="btn-outline h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5">
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                             <span className="hidden sm:inline">Editar</span>
+                        </button>
+                    )}
+                    {onSwitch && can("customers.merge") && (
+                        <button onClick={() => setShowFusion(true)} title="Unir con un contacto repetido" aria-label="Fusionar con un contacto repetido" className="btn-outline h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 4v3a5 5 0 005 5h9M6 20v-3a5 5 0 015-5m5-4l4 4-4 4"/></svg>
+                            <span className="hidden sm:inline">Fusionar</span>
                         </button>
                     )}
                     <button onClick={handleExportStatement} disabled={exportando} title="Descargar estado de cuenta en Excel" aria-label="Descargar estado de cuenta en Excel" className="btn-outline h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5 disabled:opacity-60">
@@ -570,6 +581,15 @@ export default function CustomerDetail({ detail, pending, paid, paidTotal, paidP
             onClose={() => setShowPriorDebt(false)}
             onSuccess={() => onRefresh?.()}
         />
+
+        {/* Al terminar se abre el contacto que quedó: puede no ser el de esta ficha. */}
+        {showFusion && (
+            <FusionarModal
+                contacto={detail}
+                onClose={() => setShowFusion(false)}
+                onFusionado={(id) => { setShowFusion(false); setCheckedIds([]); onSwitch(id); }}
+            />
+        )}
 
         {selectedSaleId && (
             <SaleDetailModal saleId={selectedSaleId} onClose={() => setSelectedSaleId(null)} />

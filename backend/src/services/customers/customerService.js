@@ -414,10 +414,13 @@ function buildPayload({ type, name, phone, email, address, rif, tax_name, notes,
   };
 }
 
-function wrapUniqueError(err) {
+function wrapUniqueError(err, { editando = false } = {}) {
   if (err.name === 'SequelizeUniqueConstraintError') {
     const field = err.parent?.constraint?.includes("email") ? "correo" : "RIF/Cédula";
-    const e = new Error(`Ese ${field} ya está registrado`);
+    // Corregir un documento mal escrito choca con la ficha buena: ahí lo que toca es fusionar.
+    const e = new Error(editando && field !== "correo"
+      ? `Ese ${field} ya lo tiene otro contacto. Si es la misma persona, usa "Fusionar" en su ficha.`
+      : `Ese ${field} ya está registrado`);
     e.status = 409;
     throw e;
   }
@@ -486,7 +489,7 @@ async function updateCustomer(id, body) {
     });
     return { data: customer };
   } catch (err) {
-    wrapUniqueError(err);
+    wrapUniqueError(err, { editando: true });
   }
 }
 

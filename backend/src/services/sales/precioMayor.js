@@ -1,5 +1,6 @@
 const { sequelize, Sequelize } = require("../../models");
 const { calcLineDiscount } = require("./promoDiscounts");
+const { contactoVigente } = require("../../utils/contactoVigente");
 
 // Venta al mayor (12-11-2026). Qué líneas de una venta se cobran al precio al mayor.
 //
@@ -38,9 +39,13 @@ async function cargarMayor({ warehouse_id, customer_id, product_ids, transaction
   if (!empresa?.mayor_enabled) return null;
 
   const cid = parseInt(customer_id, 10) || null;
-  const [cliente] = cid
-    ? await q(`SELECT price_level FROM customers WHERE id = :cid AND company_id = :emp`, { cid, emp: empresa.id }, transaction)
-    : [];
+  const nivelDe = (id) => q(`SELECT price_level FROM customers WHERE id = :cid AND company_id = :emp`, { cid: id, emp: empresa.id }, transaction);
+  let [cliente] = cid ? await nivelDe(cid) : [];
+  // Si lo fusionaron con otro, manda el nivel del que se conservó: la venta se guarda a su nombre.
+  if (cid && !cliente) {
+    const vigente = await contactoVigente(sequelize, cid, empresa.id, transaction);
+    if (vigente) [cliente] = await nivelDe(vigente);
+  }
 
   const filas = await q(`
     SELECT p.id, p.parent_id,

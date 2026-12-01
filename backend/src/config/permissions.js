@@ -68,6 +68,9 @@ const MODULES = [
       // cruces): salda deuda de los dos lados sin mover caja. Permiso aparte, fuera de todo
       // LEGACY_MAP: solo el admin de entrada (decisión del usuario, 23-11-2026).
       { key: 'cross', label: 'Cruzar cuentas con proveedores' },
+      // Unir dos contactos que son la misma persona (services/customers/fusion.js). No se puede
+      // deshacer: fuera de todo LEGACY_MAP, solo el admin de entrada.
+      { key: 'merge', label: 'Fusionar contactos duplicados' },
     ],
   },
   {

@@ -22,6 +22,9 @@ router.patch("/:id/credit",          auth, permit("customers.credit"),          
 router.post("/:id/credit-refund",    auth, permit("customers.credit"),   ctrl.creditRefund);
 // Deuda anterior (el cuaderno del fiado): ver services/customers/priorDebt.js.
 router.post("/:id/prior-debts",      auth, permit("customers.prior_debt"), ctrl.priorDebt);
+// Fusionar contactos duplicados: ver services/customers/fusion.js. ":id" es el que se conserva.
+router.get("/:id/merge/:duplicadoId", auth, permit("customers.merge"), ctrl.mergePreview);
+router.post("/:id/merge",            auth, permit("customers.merge"), ctrl.merge);
 router.delete("/:id",         auth, permit("customers.delete"),                        ctrl.remove);
 
 module.exports = router;

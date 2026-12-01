@@ -441,6 +441,9 @@ export const api = {
     adjustCredit: (id, amount) => request(`/customers/${id}/credit`, { method: "PATCH", body: JSON.stringify({ amount }) }),
     creditRefund: (id, body)   => request(`/customers/${id}/credit-refund`, { method: "POST", body: JSON.stringify(body) }),
     priorDebt:    (id, body)   => request(`/customers/${id}/prior-debts`, { method: "POST", body: JSON.stringify(body) }),
+    // Fusionar contactos duplicados: `id` es el que se conserva.
+    mergePreview: (id, duplicadoId) => request(`/customers/${id}/merge/${duplicadoId}`),
+    merge:        (id, body)   => request(`/customers/${id}/merge`, { method: "POST", body: JSON.stringify(body), timeout: 60_000 }),
     remove:       (id)         => request(`/customers/${id}`, { method: "DELETE" }),
   },
   sales: {
