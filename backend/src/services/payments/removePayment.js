@@ -1,4 +1,4 @@
-const { Payment, Sale, Return, Sequelize, sequelize, getSaleBalance } = require("./shared");
+const { Payment, Sale, Return, Sequelize, sequelize, getSaleBalance, anularVueltos, revertirSobrantes } = require("./shared");
 const { resolveSaleStatus, saleSettleTolerance } = require("../../utils/saleBalance");
 const { deshacerTasaDeCobro } = require("../sales/fxRate");
 const { anularAvance } = require("../cashAdvances");
@@ -24,6 +24,18 @@ module.exports = async function removePayment(id, req) {
     await assertWarehouseAccess(req, sale.warehouse_id, { optional: true });
 
     await payment.destroy({ transaction: t });
+    // El vuelto que salió de la caja con este cobro se anula con él: sin la entrada, esa salida
+    // dejaba el arqueo con un faltante inventado.
+    await anularVueltos([payment], sale, t);
+    // Y el sobrante que dejó a favor del cliente (si ya lo gastó, se avisa y no se quita). El
+    // sobrante siempre cuelga del ÚLTIMO cobro de la factura —en un combinado, del último tramo—:
+    // si después de este queda otro, el sobrante es de ese y no se toca.
+    const posteriores = await Payment.count({ where: { sale_id: sale.id, id: { [Sequelize.Op.gt]: payment.id } }, transaction: t });
+    if (!posteriores) {
+      await revertirSobrantes([payment], {
+        saleIds: [sale.id], customerId: sale.customer_id, warehouseId: sale.warehouse_id, companyId: sale.company_id,
+      }, t);
+    }
     // El avance de efectivo que pasó por el punto con este cobro: fue el mismo pase, así que se
     // anula con él (egreso de la caja, avance y comisión). Si no, quedaría a medias.
     const avances = await CashAdvance.findAll({ where: { payment_id: payment.id, status: "activo" }, transaction: t });

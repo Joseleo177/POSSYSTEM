@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { netoLineaEnTasa, descuentoDivisas, totalBsEnTasa, monedaLocal } from "../helpers/currency";
+import { monedaLocal } from "../helpers/currency";
+import { totalesCarrito, descuentoLineaUsd, descuentoLineaBs, manualDe, manualSobre, lineasFactura as lineasDeFactura } from "../helpers/cartTotals";
 import { api } from "../services/api";
 import { onSSE } from "../services/sse";
 import { alCambiar } from "../services/huellaCaja";
@@ -668,183 +669,37 @@ export function CartProvider({ children }) {
     promos: activePromos,
   }), [cart, company?.mayor_enabled, selectedCustomer?.price_level, activePromos]);
 
-  // USD — redondeo POR LÍNEA (round2(price) × qty) → 3 × 4.07 = 12.21
-  // Bs — redondeo POR LÍNEA EN Bs (round2(price × vesRate) × qty) → 3 × 3000 = 9000 (bloque independiente abajo)
-  // La diferencia de 0.01 entre ambas pistas es inherente al redondeo dual y se gestiona en
-  // PaymentFormModal con la tolerancia de 0.02 USD al calcular el abono en Bs.
-  const subtotalUsd = cartEf.reduce((s, i) => s + round2(i.price) * i.qty, 0);
-
   // Lo tecleado en el descuento global, ya sea porcentaje o monto.
   const discountRaw = discountEnabled
     ? Math.max(0, parseFloat(String(discountPct).replace(",", ".")) || 0)
     : 0;
-  // Por monto se teclea en la moneda de pantalla y cada pista lo usa sin ida y vuelta por la
-  // tasa, igual que el recargo. Se topa al subtotal: un descuento mayor dejaría el total en
-  // negativo y la venta cobrando al revés.
-  const discountAmountUsd = Math.min(
-    discountMode === "pct"
-      ? subtotalUsd * (discountRaw / 100)
-      : (isVesPrimary ? (vesRate ? discountRaw / vesRate : 0) : discountRaw),
-    subtotalUsd
-  );
+  // Tasa de divisas tecleada (0 = sin ella).
+  const fxRate = parseFloat(String(fxRateInput).replace(",", ".")) || 0;
 
-  // Descuento manual de la línea, si la caja le dio uno (ver setLineDiscount). Reemplaza a la
-  // promoción de esa línea, igual que en el servidor (services/sales/lineDiscount.js).
-  const manualDe = (item) => (item?.ld_mode && parseFloat(item.ld_value) > 0)
-    ? { mode: item.ld_mode, value: parseFloat(item.ld_value) }
-    : null;
-  // Descuento TOTAL de la línea sobre el bruto de su pista: el porcentaje sale de ese bruto y
-  // el monto llega ya expresado en la moneda de la pista. Nunca más que la propia línea.
-  const manualSobre = (m, bruto, montoEnPista) =>
-    Math.min(Math.max(m.mode === "pct" ? bruto * m.value / 100 : montoEnPista, 0), bruto);
+  // Totales en las dos pistas ($ y Bs): helpers/cartTotals.js. Vive fuera de React para que las
+  // pruebas de dinero (backend/tests/dinero) comparen ESTA cuenta con la que factura y cobra el
+  // servidor. Cualquier cambio en cómo se suma va allá, no aquí.
+  const {
+    subtotalUsd, discountAmountUsd, promoDiscountUsd, lineManualUsd, netUsd,
+    subtotalBs, discountAmountBs, promoDiscountBs, lineManualBs, netBs,
+    chargeUsd, chargeBs, totalUsd, totalBs,
+    fxActivo, fxDiscount, totalUsdCobro, totalBsCobro,
+  } = totalesCarrito({
+    cartEf, promos: activePromos, vesRate, isVesPrimary,
+    discountRaw, discountMode, chargeRaw, chargeMode, fxEnabled, fxRate,
+  });
 
-  const promoOnlyUsd = useCallback((item) => {
-    // Al mayor no lleva promoción: no se acumulan (helpers/precioMayor.js).
-    if (item.mayor) return 0;
-    for (const promo of activePromos) {
-      if (!promo.product_ids?.includes(item.id)) continue;
-      const p = round2(item.price); // mismo round2 que la línea de subtotalUsd
-      if (promo.type === 'percentage')
-        return p * item.qty * (parseFloat(promo.discount_pct) / 100);
-      if (promo.type === 'buy_x_get_y') {
-        const free = Math.floor(item.qty / (promo.buy_qty + promo.get_qty)) * promo.get_qty;
-        return free * p;
-      }
-    }
-    return 0;
-  }, [activePromos]);
-
-  // Lo que se le rebaja a la línea, venga de la caja o de una promoción. El nombre se quedó
+  // Lo que se le rebaja a una línea, venga de la caja o de una promoción. El nombre se quedó
   // en "promo" porque es lo que ya leen el carrito y la revisión para pintar cada línea.
-  const promoLineDiscountUsd = useCallback((item) => {
-    const m = manualDe(item);
-    if (!m) return promoOnlyUsd(item);
-    return manualSobre(m, round2(item.price) * item.qty, m.value);
-  }, [promoOnlyUsd]); // eslint-disable-line react-hooks/exhaustive-deps
+  const promoLineDiscountUsd = useCallback((item) => descuentoLineaUsd(item, activePromos), [activePromos]);
+  const promoLineDiscountBs = useCallback((item) => descuentoLineaBs(item, activePromos, vesRate), [activePromos, vesRate]);
 
-  // Por separado, para que el resumen distinga "Promociones" de "Descuentos por línea".
-  const promoDiscountUsd = cartEf.reduce((s, i) => s + (manualDe(i) ? 0 : promoOnlyUsd(i)), 0);
-  const lineManualUsd = cartEf.reduce((s, i) => s + (manualDe(i) ? promoLineDiscountUsd(i) : 0), 0);
-  const netUsd = subtotalUsd - discountAmountUsd - promoDiscountUsd - lineManualUsd;
-
-  const promoOnlyBs = useCallback((item) => {
-    if (item.mayor) return 0;
-    if (!vesRate) return 0;
-    for (const promo of activePromos) {
-      if (!promo.product_ids?.includes(item.id)) continue;
-      const pBs = round2((parseFloat(item.price) || 0) * vesRate);
-      if (promo.type === 'percentage')
-        return pBs * item.qty * (parseFloat(promo.discount_pct) / 100);
-      if (promo.type === 'buy_x_get_y') {
-        const free = Math.floor(item.qty / (promo.buy_qty + promo.get_qty)) * promo.get_qty;
-        return free * pBs;
-      }
-    }
-    return 0;
-  }, [activePromos, vesRate]);
-
-  // En bolívares, la línea con descuento manual se calcula como la cobra la caja y la imprime
-  // el ticket (netoLineaEnTasa): bruto de la línea menos el descuento de la LÍNEA entera, con
-  // un solo redondeo. Así los 200 Bs tecleados son 200 Bs en el carrito, el cobro y el papel.
-  const promoLineDiscountBs = useCallback((item) => {
-    if (!vesRate) return 0;
-    const m = manualDe(item);
-    if (!m) return promoOnlyBs(item);
-    const precio = parseFloat(item.price) || 0;
-    const q = parseFloat(item.qty) || 0;
-    if (!(q > 0)) return 0;
-    const bruto = round2(precio * vesRate) * q;
-    return bruto - netoLineaEnTasa({ price: precio, quantity: q, line_discount_mode: m.mode, line_discount_value: m.value }, vesRate);
-  }, [promoOnlyBs, vesRate]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const subtotalBs = vesRate
-    ? cartEf.reduce((s, i) => s + round2((parseFloat(i.price) || 0) * vesRate) * i.qty, 0)
-    : null;
-  // Misma regla que en la pista en divisas, calculada aquí en bolívares para no arrastrar el
-  // redondeo de la conversión.
-  const discountAmountBs = vesRate
-    ? Math.min(
-        discountMode === "pct"
-          ? subtotalBs * (discountRaw / 100)
-          : (isVesPrimary ? discountRaw : round2(discountRaw * vesRate)),
-        subtotalBs
-      )
-    : 0;
-  const promoDiscountBs = vesRate ? cartEf.reduce((s, i) => s + (manualDe(i) ? 0 : promoOnlyBs(i)), 0) : 0;
-  const lineManualBs = vesRate ? cartEf.reduce((s, i) => s + (manualDe(i) ? promoLineDiscountBs(i) : 0), 0) : 0;
-  const netBs = vesRate ? (subtotalBs - discountAmountBs - promoDiscountBs - lineManualBs) : null;
-
-  // El recargo, ya con el neto resuelto. En porcentaje se aplica sobre el consumo neto —el
-  // 10% es del consumo, no de sí mismo— y cada pista lo calcula en su propia moneda, sin ida
-  // y vuelta por la tasa, igual que el descuento.
-  const chargeUsd = chargeMode === "pct"
-    ? netUsd * (chargeRaw / 100)
-    : (isVesPrimary ? (vesRate ? chargeRaw / vesRate : 0) : chargeRaw);
-  const chargeBs = vesRate
-    ? (chargeMode === "pct"
-        ? (netBs ?? 0) * (chargeRaw / 100)
-        : (isVesPrimary ? chargeRaw : round2(chargeRaw * vesRate)))
-    : 0;
-
-  const totalUsd = netUsd + chargeUsd;
-  const totalBs = vesRate ? (netBs + chargeBs) : null;
   // Avance de efectivo pedido junto a la venta (en Bs). No se combina con la tasa de divisas:
   // esa pide un pago en divisas y el avance va por punto o pago móvil.
   const avanceEfectivo = avanceOn && !fxEnabled ? (parseFloat(String(avanceMonto).replace(",", ".")) || 0) : 0;
 
-  // Las líneas como las guarda la factura (createSale): precio completo y descuento POR UNIDAD
-  // con 5 decimales, de la promoción o del descuento manual. Las usan la venta sin conexión,
-  // que se arma aquí igual que la armaría el servidor, y la tasa de divisas.
-  const promoDeLinea = (id) => {
-    const p = activePromos.find(pr => pr.product_ids?.includes(id));
-    return p ? { type: p.type, discount_pct: p.discount_pct, buy_qty: p.buy_qty, get_qty: p.get_qty } : null;
-  };
-  // Misma cuenta que calcLineDiscount en el servidor (services/sales/promoDiscounts.js).
-  const descuentoPromo = (promo, unit, qty) => {
-    if (promo?.type === "percentage") return parseFloat((unit * qty * parseFloat(promo.discount_pct) / 100).toFixed(5));
-    if (promo?.type === "buy_x_get_y") {
-      const gratis = Math.floor(qty / (promo.buy_qty + promo.get_qty)) * promo.get_qty;
-      return parseFloat((gratis * unit).toFixed(5));
-    }
-    return 0;
-  };
-  // Dos pistas, como createSale: el total en $ con el precio redondeado por línea (descUsd), y
-  // el descuento por unidad de cada línea con el precio completo.
-  const lineasFactura = () => cartEf.filter(i => parseFloat(i.qty) > 0).map(i => {
-    const quantity = parseFloat(i.qty);
-    const price = parseFloat(i.price) || 0;
-    // El descuento manual reemplaza a la promoción, como en createSale.
-    const manual = manualDe(i);
-    const promo = manual || i.mayor ? null : promoDeLinea(i.id);
-    const descLinea = (unit) => manual ? manualSobre(manual, unit * quantity, manual.value) : descuentoPromo(promo, unit, quantity);
-    const discount = quantity > 0 ? parseFloat((descLinea(price) / quantity).toFixed(5)) : 0;
-    return {
-      product_id: i.id, name: i.name, price, quantity, discount, promo, manual,
-      // Al mayor: la venta sin conexión lo registra igual que createSale.
-      wholesale: !!i.mayor, list_price: i.mayor ? i.precio_detal : null,
-      line_discount_mode: manual?.mode ?? null, line_discount_value: manual?.value ?? null,
-      subtotal: parseFloat(((price - discount) * quantity).toFixed(5)),
-      descUsd: descLinea(round2(price)),
-      iva_tipo: i.iva_tipo || (i.is_exempt ? "E" : "G"),
-      iva_rate: i.iva_rate != null ? parseFloat(i.iva_rate) : (i.iva_tipo === "E" || i.is_exempt ? 0 : 16),
-      is_exempt: i.iva_tipo === "E" || !!i.is_exempt,
-    };
-  });
-
-  // Tasa de divisas: solo con bolívares en la caja y por encima de la tasa del sistema (por
-  // debajo sería un recargo, y para eso está el suyo). El total en Bs no cambia —a esa tasa, en
-  // bolívares se paga lo de siempre—; baja el de divisas, y la diferencia viaja como descuento.
-  const fxRate = parseFloat(String(fxRateInput).replace(",", ".")) || 0;
-  const fxActivo = fxEnabled && !!vesRate && fxRate > vesRate && (totalBs ?? 0) > 0;
-  const fxDiscount = fxActivo
-    ? descuentoDivisas({ lineas: lineasFactura(), manual: discountAmountUsd, recargo: chargeUsd, totalBs, tasa: fxRate })
-    : 0;
-  const totalUsdCobro = totalUsd - fxDiscount;
-  // Los bolívares que va a pedir el cobro a la tasa especial. Son los de siempre salvo, a veces,
-  // un céntimo de redondeo: se muestran estos para que pantalla, cobro y ticket digan lo mismo.
-  const totalBsCobro = fxDiscount > 0
-    ? totalBsEnTasa({ lineas: lineasFactura(), descuento: discountAmountUsd + fxDiscount, recargo: chargeUsd, tasa: fxRate })
-    : totalBs;
+  // Las líneas como las guarda la factura (createSale), para la venta sin conexión.
+  const lineasFactura = () => lineasDeFactura(cartEf, activePromos);
   // Lo que viaja al servidor sobre la tasa. `fx_rate: null` la quita (updateSale).
   const fxPayload = () => fxDiscount > 0
     // fx_base_rate: la tasa del sistema con que se calculó la rebaja; el ticket en Bs va a ella.

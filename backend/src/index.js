@@ -219,7 +219,9 @@ app.use((req, res) => res.status(404).json({ ok: false, message: "Ruta no encont
 app.use(errorHandler);
 
 // ── Start ─────────────────────────────────────────────────────
-if (process.env.NODE_ENV !== "production") {
+// Las pruebas (tests/dinero) cargan la app y la escuchan en un puerto propio: SIN_PUERTO evita
+// que además ocupe el 4000.
+if (process.env.NODE_ENV !== "production" && process.env.SIN_PUERTO !== "1") {
   app.listen(PORT, "0.0.0.0", () => {
     logger.info(`✅  Backend POS corriendo en http://0.0.0.0:${PORT}`);
   });

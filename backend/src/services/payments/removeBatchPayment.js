@@ -1,4 +1,4 @@
-const { Payment, Sale, Return, Sequelize, sequelize, Op, getSaleBalance } = require("./shared");
+const { Payment, Sale, Return, Sequelize, sequelize, Op, getSaleBalance, anularVueltos, revertirSobrantes } = require("./shared");
 const { resolveSaleStatus, saleSettleTolerance } = require("../../utils/saleBalance");
 const { deshacerTasaDeCobro } = require("../sales/fxRate");
 const { assertWarehouseAccess } = require("../../middleware/auth");
@@ -33,6 +33,20 @@ module.exports = async function removeBatchPayment(batchId, req) {
     const facturas = await Sale.findAll({ where: { id: saleIds }, attributes: ["id", "warehouse_id"], transaction: t });
     for (const f of facturas) await assertWarehouseAccess(req, f.warehouse_id, { optional: true });
     await Payment.destroy({ where: { batch_id: clave }, transaction: t });
+    // El vuelto del lote cuelga de uno de sus cobros: se anula con ellos.
+    const conVuelto = pagos.filter(p => parseFloat(p.change_given) > 0);
+    if (conVuelto.length) {
+      const venta = await Sale.findByPk(conVuelto[0].sale_id, { transaction: t });
+      if (venta) await anularVueltos(conVuelto, venta, t);
+    }
+    // Y el sobrante que el lote dejó a favor del cliente (todas sus facturas son del mismo
+    // cliente y sucursal, ver createBulkPayment).
+    const primera = await Sale.findByPk(saleIds[0], { attributes: ["id", "customer_id", "warehouse_id", "company_id"], transaction: t });
+    if (primera) {
+      await revertirSobrantes(pagos, {
+        saleIds, customerId: primera.customer_id, warehouseId: primera.warehouse_id, companyId: primera.company_id,
+      }, t);
+    }
 
     const estados = [];
     for (const saleId of saleIds) {

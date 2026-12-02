@@ -69,7 +69,10 @@ async function loadUnits(companyId, journalIds, dateFrom, dateTo) {
              (e.amount * COALESCE(e.rate, 1)) AS amount_local, e.amount AS amount_base,
              ${movDay("e")} AS day, e.created_at, e.description,
              COALESCE(ppr.reference_number,
-                      CASE WHEN e.reference LIKE 'purchase_%' THEN NULL ELSE e.reference END) AS ref
+                      -- Claves internas (pagos a proveedor, vuelto de un cobro): no son una
+                      -- referencia bancaria y sus dígitos casarían con el extracto por error.
+                      CASE WHEN e.reference LIKE 'purchase_%' OR e.reference LIKE 'cobro_vuelto:%'
+                           THEN NULL ELSE e.reference END) AS ref
         FROM expenses e
         JOIN payment_journals pj ON pj.id = e.payment_journal_id
         LEFT JOIN payment_methods pm ON pm.code = COALESCE(e.payment_method, pj.type) AND pm.company_id = e.company_id

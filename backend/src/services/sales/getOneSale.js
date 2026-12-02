@@ -6,7 +6,7 @@ const { tienePagoEnDivisas } = require("./fxRate");
 
 module.exports = async function getOneSale(id, req) {
   const s = await Sale.findByPk(id, { include: SALE_INCLUDE });
-  if (!s) throw new Error("Venta no encontrada");
+  if (!s) throw Object.assign(new Error("Venta no encontrada"), { status: 404 });
 
   // El listado ya filtra por sucursal, pero pedir la factura por su id se saltaba el
   // recorte: bastaba con adivinar el número para leer una venta de otra sucursal.

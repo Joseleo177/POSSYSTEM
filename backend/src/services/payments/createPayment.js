@@ -1,4 +1,4 @@
-const { Payment, Sale, SaleItem, sequelize, getSaleBalance, Op } = require("./shared");
+const { Payment, Sale, SaleItem, sequelize, getSaleBalance, Op, refVuelto } = require("./shared");
 const { netoLineaEnTasa, permisosVigentes } = require("../sales/lineDiscount");
 const { PAYMENT_TOLERANCE, saleSettleTolerance } = require("../../utils/saleBalance");
 const { Expense, ExpenseCategory, PaymentJournal, Currency, Customer } = require("../../models");
@@ -342,6 +342,8 @@ async function applyOnePayment(body, req, t, { createdAt = null } = {}) {
           // El vuelto sale de la caja de la sucursal que cobró.
           warehouse_id: sale.warehouse_id || null,
           notes: variasCajas ? `Vuelto repartido en ${partesVuelto.length} cajas` : null,
+          // Quitar el cobro anula este egreso (payments/shared.anularVueltos).
+          reference: payment ? refVuelto(payment.id) : null,
           status: "activo",
           ...fechaReal,
         },

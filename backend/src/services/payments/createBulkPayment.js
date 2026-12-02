@@ -1,4 +1,4 @@
-const { Payment, Sale, Return, Sequelize, sequelize, Op, getSaleBalance } = require("./shared");
+const { Payment, Sale, Return, Sequelize, sequelize, Op, getSaleBalance, refVuelto } = require("./shared");
 const { RECEIVABLE_STATUSES, resolveSaleStatus, saleSettleTolerance } = require("../../utils/saleBalance");
 const { Expense, ExpenseCategory, PaymentJournal, Currency } = require("../../models");
 const assignInvoiceNumber = require("../sales/assignInvoiceNumber");
@@ -544,6 +544,9 @@ module.exports = async function createBulkPayment(body, req) {
           currency_id: tasaDeLaCaja?.id || diarioCambio?.currency_id || null,
           warehouse_id: conSaldo[0].venta.warehouse_id || null,
           notes: varias ? `Vuelto repartido en ${partesVuelto.length} cajas` : null,
+          // El vuelto cuelga del cobro que lleva el sobrante: quitar el lote lo anula
+          // (payments/shared.anularVueltos).
+          reference: refVuelto(pagoSobrante.id),
           status: "activo",
         }, { transaction: t });
       }

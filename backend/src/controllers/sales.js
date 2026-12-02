@@ -119,8 +119,10 @@ const create = async (req, res) => {
     res.status(201).json({ ok: true, data });
   } catch (err) {
     // Los rechazos con código propio (permiso, tope, tasa de divisas) lo conservan: un 500 lo
-    // lee la caja como servidor caído, no como "no se puede".
-    const status = err.status || (/insuficiente|no encontrado/i.test(err.message) ? 400 : 500);
+    // lee la caja como servidor caído, no como "no se puede". La lista cubre los rechazos de
+    // createSale que no traen código: "no encontrad" con a y con o — antes "Serie no encontrada
+    // o inactiva" salía 500 (pruebas de dinero, 02-12-2026).
+    const status = err.status || (/insuficiente|no encontrad|requerid|inválid|inactiva|no pertenece|depósito|insumo|variantes|ingredientes/i.test(err.message) ? 400 : 500);
     res.status(status).json({ ok: false, message: err.message });
   }
 };

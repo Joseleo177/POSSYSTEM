@@ -96,7 +96,12 @@ const create = async (req, res) => {
 
     // Empresa, monedas y administrador nacen juntos o no nace ninguno: una empresa a medias
     // —creada pero sin usuario— solo se puede arreglar a mano en la base.
-    const { company, username } = await sequelize.transaction(async (transaction) => {
+    //
+    // Es una operación de plataforma: todo lo de abajo pertenece a la empresa NUEVA, no a la del
+    // superusuario. Sin runWithoutTenant, utils/tenantRefs.js rechazaba el role_id del
+    // administrador ("no pertenece a esta empresa") y el alta respondía 500 desde el 20-11-2026.
+    // Cada registro lleva su company_id explícito, así que no depende del hook que lo estampa.
+    const { company, username } = await runWithoutTenant(() => sequelize.transaction(async (transaction) => {
       const company = await Company.create({
         name, tax_id, address, phone, email,
         plan_name: plan_name || 'Básico',
@@ -199,7 +204,7 @@ const create = async (req, res) => {
       }, { transaction });
 
       return { company, username };
-    });
+    }));
 
     if (company.citas_enabled) await asegurarRolProfesional(company.id);
     if (company.farmacia_enabled) await asegurarRolFarmaceutico(company.id);
