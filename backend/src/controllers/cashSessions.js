@@ -1,5 +1,6 @@
 'use strict';
 const cashSessionsService = require("../services/cashSessions");
+const { estadoTurno } = require("../services/cashSessions/turnoCaja");
 
 // ── POST /api/cash-sessions/open ──────────────────────────────
 // body: { employee_id, warehouse_id, journals: [{journal_id, opening_amount}] }
@@ -41,6 +42,20 @@ const closeSession = async (req, res) => {
     const updated = await cashSessionsService.closeSession(req.params.id, req.body);
     res.json({ ok: true, data: updated });
   } catch (err) {
+    // `code` TURNO_YA_CERRADO: la caja que lo pide tenía el turno abierto solo en su memoria
+    // (se cerró en otra ventana). Con él vuelve a la apertura en vez de quedarse en el cierre.
+    res.status(err.status || 500).json({ ok: false, message: err.message, code: err.code });
+  }
+};
+
+// ── GET /api/cash-sessions/turno-cobro?warehouse_ids=1,2 ────
+// { exige, sin_turno: [{id, name}] } para quien pregunta.
+const turnoCobro = async (req, res) => {
+  try {
+    const ids = String(req.query.warehouse_ids || "").split(",").map(n => parseInt(n, 10)).filter(Number.isInteger);
+    const data = await estadoTurno(req, ids);
+    res.json({ ok: true, data });
+  } catch (err) {
     res.status(err.status || 500).json({ ok: false, message: err.message });
   }
 };
@@ -55,4 +70,4 @@ const getHistory = async (req, res) => {
   }
 };
 
-module.exports = { openSession, getCurrent, getSummary, closeSession, getHistory };
+module.exports = { openSession, getCurrent, getSummary, closeSession, getHistory, turnoCobro };

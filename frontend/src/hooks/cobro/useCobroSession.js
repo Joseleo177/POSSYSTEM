@@ -1,42 +1,19 @@
-import { useState, useEffect } from "react";
-import { api } from "../../services/api";
+import { useEffect } from "react";
+import { useTurno } from "../../context/TurnoContext";
 
-export function useCobroSession(employee, activeWarehouse) {
-    const [cashSession, setCashSession] = useState(null);
-    const [checkingSession, setCheckingSession] = useState(true);
-    const [showApertura, setShowApertura] = useState(false);
-    const [showCierre, setShowCierre] = useState(false);
+// El turno de la caja es el de toda la app (TurnoContext): el mismo que muestra la barra
+// superior. Lo único propio de la caja es pedir la apertura apenas se entra sin turno, o
+// apenas se cierra o se pierde (cerrado en otra ventana).
+export function useCobroSession() {
+    const turno = useTurno();
+    const { checkingSession, cashSession, setShowApertura, habilitado } = turno;
 
     useEffect(() => {
-        if (!employee?.id || !activeWarehouse?.id) return;
+        if (habilitado && !checkingSession && !cashSession) setShowApertura(true);
+    }, [habilitado, checkingSession, cashSession, setShowApertura]);
 
-        // Al montar (o al cambiar de sucursal) puede haber una consulta anterior en vuelo: la
-        // de la sucursal recién resuelta la pisa. Sin este guardo, una respuesta que llega
-        // tarde abría o cerraba el cuadro de "Iniciar caja" según una sucursal que ya no es la
-        // activa — de ahí el parpadeo (aparece y desaparece). StrictMode lo hace en cada carga.
-        let cancelled = false;
-        setCheckingSession(true);
+    // Al salir de la caja, la apertura que ella pidió no persigue al usuario a otra pantalla.
+    useEffect(() => () => setShowApertura(false), [setShowApertura]);
 
-        api.cashSessions.current({ employee_id: employee.id, warehouse_id: activeWarehouse.id })
-            .then(r => {
-                if (cancelled) return;
-                if (r.data) { setCashSession(r.data); setShowApertura(false); }
-                else        { setCashSession(null);   setShowApertura(true); }
-            })
-            .catch(() => {
-                // Un fallo de red no prueba que no haya caja abierta: no forzar el modal, solo
-                // dejar de bloquear la pantalla.
-                if (!cancelled) setCashSession(null);
-            })
-            .finally(() => { if (!cancelled) setCheckingSession(false); });
-
-        return () => { cancelled = true; };
-    }, [employee?.id, activeWarehouse?.id]);
-
-    return {
-        cashSession, setCashSession,
-        checkingSession,
-        showApertura, setShowApertura,
-        showCierre, setShowCierre,
-    };
+    return turno;
 }

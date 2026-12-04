@@ -5,6 +5,7 @@ import { ROLE_COLORS, DEFAULT_ROLE_CLASS } from "../constants/roles";
 import { useApp } from "../context/AppContext";
 import { useBcvRate, checkBcvRate } from "../hooks/useBcvRate";
 import SucursalSwitcher from "./SucursalSwitcher";
+import BotonTurno from "./BotonTurno";
 import { monedaLocal } from "../helpers/currency";
 import { fuenteBolivar, NOMBRE_TASA } from "../helpers/tasaBolivar";
 
@@ -128,6 +129,9 @@ export default function TopBar({ settings, storeName, safeTab, visibleTabs, empl
                     </button>
                 )}
             </div>
+
+            {/* Turno de caja: sin él no se factura ni se cobra, así que está en toda pantalla. */}
+            <BotonTurno />
 
             {/* Sucursal en la que se trabaja, al lado del nombre */}
             <SucursalSwitcher />

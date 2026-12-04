@@ -308,6 +308,9 @@ export default function SettingsTab({ notify }) {
     // Sin la clave guardada es "apagado": así siguen las empresas que ya existían. Las nuevas
     // la reciben encendida al darse de alta (ver controllers/companies.js).
     const reviewOn = settings.pos_review_checkout === "true";
+    // Sin la clave guardada es "encendido", igual que en el servidor (services/cashSessions/
+    // turnoCaja.js): un cobro sin turno no entra en ningún cierre, para ninguna empresa.
+    const exigeTurnoOn = settings.caja_exige_turno !== "false";
     // Comisiones: la venta no se factura sin vendedor. Apagado, el vendedor es opcional.
     const exigirVendedorOn = settings.pos_require_seller === "true";
     const cocinaAlCobrarOn = settings.pos_kitchen_on_charge === "true";
@@ -746,6 +749,13 @@ export default function SettingsTab({ notify }) {
                                     detalle="Abre el pedido en pantalla completa para ajustar cantidades, cliente, descuento y recargo antes de emitir. Las teclas no cambian: Enter factura y 2 cotiza."
                                     checked={reviewOn}
                                     onChange={() => setSettings(p => ({ ...p, pos_review_checkout: reviewOn ? "false" : "true" }))}
+                                />
+                                <div className="border-t border-border/60 dark:border-white/[0.06]" />
+                                <Interruptor
+                                    titulo="Exigir turno de caja abierto"
+                                    detalle="Nadie factura ni cobra sin un turno abierto en la sucursal, tampoco el administrador: así todo lo cobrado entra en un cierre. El turno se abre y se cierra desde la barra superior, en cualquier pantalla."
+                                    checked={exigeTurnoOn}
+                                    onChange={() => setSettings(p => ({ ...p, caja_exige_turno: exigeTurnoOn ? "false" : "true" }))}
                                 />
                                 {company?.comisiones_enabled && (
                                     <>

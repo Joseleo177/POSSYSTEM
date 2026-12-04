@@ -24,8 +24,6 @@ import PendingSalesModal   from "../components/cobro/PendingSalesModal";
 import ReturnableSalesModal from "../components/cobro/ReturnableSalesModal";
 import SellerPickerModal from "../components/cobro/SellerPickerModal";
 import CashAdvanceModal from "../components/cobro/CashAdvanceModal";
-import AperturaCajaModal   from "../components/AperturaCajaModal";
-import CierreCajaModal     from "../components/CierreCajaModal";
 import CheckoutTypeModal       from "../components/cobro/CheckoutTypeModal";
 import CheckoutReview          from "../components/cobro/CheckoutReview";
 import QuotationConfirmModal  from "../components/cobro/QuotationConfirmModal";
@@ -38,7 +36,7 @@ import PrescriptionModal      from "../components/cobro/PrescriptionModal";
 const fmt = fmtMoney;
 
 export default function CobroPage() {
-    const { notify, employee, baseCurrency, activeCurrencies, categories, loadCategories, can, settings, company, pendingAction, setPendingAction, sucursalActual } = useApp();
+    const { notify, baseCurrency, activeCurrencies, categories, loadCategories, can, settings, company, pendingAction, setPendingAction, sucursalActual } = useApp();
     const conMesas = !!company?.cocina_enabled && can("tables.view");
     const farmaciaEnabled = !!company?.farmacia_enabled;
     const [equivProduct, setEquivProduct] = useState(null);
@@ -128,7 +126,7 @@ export default function CobroPage() {
     // ── Hooks de capa ──────────────────────────────────────────
     const products = useCobroProducts(activeWarehouse, notify);
     const customer = useCobroCustomer(setSelectedCustomer, notify, activeWarehouse);
-    const session  = useCobroSession(employee, activeWarehouse);
+    const session  = useCobroSession();
     const puedeAvance = settings?.pos_cash_advance === "true" && can("sales.advance") && !!session.cashSession;
 
     // Cada vez que la caja recibe productos frescos (aviso en vivo, refresco periódico o una
@@ -281,6 +279,7 @@ export default function CobroPage() {
             saleBalance={saleBalance}
             baseCurrency={baseCurrency}
             currentCurrency={currentCurrency}
+            turnoAbierto={!!session.cashSession}
             onNext={() => { setReceipt(null); setSaleBalance(null); products.reload(); }}
             onUndo={async (r) => { await deshacerVentaSinConexion(r); setSaleBalance(null); products.reload(); }}
             // La factura cambió en el servidor (a crédito pierde la tasa de divisas): se toma la
@@ -571,28 +570,8 @@ export default function CobroPage() {
                 onSelectCotizacion={() => cotizar()}
             />
             )}
-            {session.showApertura && !session.checkingSession && (
-                <AperturaCajaModal
-                    employee={employee}
-                    warehouses={employeeWarehouses}
-                    initialWarehouse={activeWarehouse}
-                    onWarehouseChange={val => { const wh = employeeWarehouses.find(w => w.id === parseInt(val)); if (wh) switchWarehouse(wh); }}
-                    onOpened={s => {
-                        session.setCashSession(s);
-                        session.setShowApertura(false);
-                        const wh = employeeWarehouses.find(w => w.id === s.warehouse_id);
-                        if (wh) switchWarehouse(wh);
-                    }}
-                    onSkip={() => session.setShowApertura(false)}
-                />
-            )}
-            {session.showCierre && session.cashSession && (
-                <CierreCajaModal
-                    session={session.cashSession}
-                    onClosed={() => { session.setCashSession(null); session.setShowCierre(false); session.setShowApertura(true); }}
-                    onCancel={() => session.setShowCierre(false)}
-                />
-            )}
+            {/* La apertura y el cierre del turno los pone TurnoContext: son los mismos que se
+                abren desde la barra superior en cualquier pantalla. */}
             {variantModel && (
                 <VariantPickerModal
                     model={variantModel}

@@ -79,11 +79,18 @@ async function crearEmpresa({ tasa = 36.5, extras = {} } = {}) {
     zelle: await diario("Zelle", "zelle", usd.id),
   };
 
+  // Sin turno abierto no se factura ni se cobra (services/cashSessions/turnoCaja.js): el
+  // administrador de la empresa de prueba trabaja con su turno, como en la caja.
+  const turno = exigir(await api.post("/cash-sessions/open", {
+    employee_id: empleado.id, warehouse_id: almacen.id,
+    journals: [{ journal_id: diarios.efectivoUsd.id, opening_amount: 0 }, { journal_id: diarios.efectivoBs.id, opening_amount: 0 }],
+  }), "abrir turno").data;
+
   const clienteFinal = exigir(await api.post("/customers", { name: "Cliente QA", type: "cliente", rif: `V${sello}`.replace(/_/g, "") }), "cliente").data;
 
   const empresa = {
     company, api, empleado, usuario, clave, tasa,
-    monedas: { usd, ves }, almacen, serie, diarios, cliente: clienteFinal,
+    monedas: { usd, ves }, almacen, serie, diarios, cliente: clienteFinal, turno,
   };
 
   // Producto con existencia en la tienda.

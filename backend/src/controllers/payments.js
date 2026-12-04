@@ -1,5 +1,6 @@
 const paymentsService = require("../services/payments");
 const { scopeWarehouseIds, assertWarehouseAccess } = require("../middleware/auth");
+const turnoCaja = require("../services/cashSessions/turnoCaja");
 
 // GET /api/payments — historial de pagos registrados
 const getAll = async (req, res) => {
@@ -53,6 +54,9 @@ const getStats = async (req, res) => {
 // POST /api/payments — registrar pago (total o parcial)
 const create = async (req, res) => {
   try {
+    // Sin turno abierto el cobro no entra en ningún cierre: se bloquea, o —con permiso— se
+    // registra solo si la pantalla avisó y lo confirmaron (ver turnoCaja).
+    await turnoCaja.revisarCobro(req, req.body);
     const result = await paymentsService.createPayment({ ...req.body, employee_id: req.employee?.id || null }, req);
     res.status(201).json({
       ok: true,
@@ -78,7 +82,7 @@ const create = async (req, res) => {
   } catch (err) {
     // Los errores con código propio (permiso, tasa de divisas…) lo conservan.
     const status = err.status || (/requerido|no encontrada|ya fue|anulada|excede|mayor/i.test(err.message) ? 400 : 500);
-    res.status(status).json({ ok: false, message: err.message });
+    res.status(status).json({ ok: false, message: err.message, ...turnoCaja.cuerpoRechazo(err) });
   }
 };
 
@@ -86,12 +90,13 @@ const create = async (req, res) => {
 // Adentro se registra un cobro por factura; ver createBulkPayment.
 const createBulk = async (req, res) => {
   try {
+    await turnoCaja.revisarCobroConjunto(req, req.body);
     const result = await paymentsService.createBulkPayment(
       { ...req.body, employee_id: req.employee?.id || null }, req
     );
     res.status(201).json({ ok: true, ...result });
   } catch (err) {
-    res.status(err.status || 500).json({ ok: false, message: err.message });
+    res.status(err.status || 500).json({ ok: false, message: err.message, ...turnoCaja.cuerpoRechazo(err) });
   }
 };
 

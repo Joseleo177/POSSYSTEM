@@ -94,7 +94,7 @@ export default function CierreCajaModal({ session, onClosed, onCancel }) {
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] overlay-in"
+            className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] overlay-in"
             onClick={onCancel}
         >
             <div

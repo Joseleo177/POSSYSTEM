@@ -82,7 +82,8 @@ export default function AperturaCajaModal({ employee, warehouses = [], initialWa
     const currentWh = warehouses.find(w => w.id === parseInt(selectedWarehouseId)) || initialWarehouse;
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] overlay-in">
+        // Por encima de ui/Modal (z-1000): se abre también desde el aviso de un cobro sin turno.
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] overlay-in">
             <div className="w-full max-w-md bg-white dark:bg-surface-dark-2 border border-black/[0.06] dark:border-white/[0.08] rounded-xl shadow-[0_24px_64px_-12px_rgb(0_0_0/0.25)] overflow-hidden modal-in">
 
                 {/* Cabecera. Un solo título en caja normal; antes "TURNO DE TRABAJO" en verde

@@ -12,8 +12,9 @@ module.exports = async function closeSession(id, body) {
       throw err;
     }
     if (session.status === "closed") {
-      const err = new Error("Esta sesión ya fue cerrada");
+      const err = new Error("Este turno ya se cerró, quizá desde otra ventana. Abre uno nuevo para seguir.");
       err.status = 409;
+      err.code = "TURNO_YA_CERRADO";
       throw err;
     }
 

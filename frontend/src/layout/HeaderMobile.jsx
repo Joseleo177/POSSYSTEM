@@ -2,6 +2,7 @@
 import React from "react";
 import { resolveImageUrl } from "../helpers";
 import SucursalSwitcher from "./SucursalSwitcher";
+import BotonTurno from "./BotonTurno";
 
 export default function HeaderMobile({ settings, visibleTabs, safeTab, storeName, dark, toggle, logout }) {
     const activeTab = visibleTabs.find((t) => t.key === safeTab);
@@ -19,6 +20,7 @@ export default function HeaderMobile({ settings, visibleTabs, safeTab, storeName
                     </span>
                 </div>
                 <div className="flex-1" />
+                <BotonTurno compact />
                 <SucursalSwitcher compact />
                 <div className="flex items-center gap-1.5">
                     <button

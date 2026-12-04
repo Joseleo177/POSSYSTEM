@@ -3,10 +3,13 @@ const { broadcast } = require("../services/sseService");
 const { scopeWarehouseIds, assertWarehouseAccess } = require("../middleware/auth");
 const { getReceivables, setSaleDueDate } = require("../services/sales/receivables");
 const { saveImage, imageUrl } = require("../utils/imageStorage");
+const turnoCaja = require("../services/cashSessions/turnoCaja");
 
 // PATCH /api/sales/:id
 const update = async (req, res) => {
   try {
+    // Cobrar una cuenta en espera es facturar: sin turno abierto, no (ver turnoCaja).
+    await turnoCaja.revisarCobroDeEspera(req, req.params.id, req.body);
     const data = await salesService.updateSale(req.params.id, req.body, req);
     // Editar una cuenta en espera devuelve y vuelve a apartar inventario, igual que crearla
     // o anularla. Sin este aviso las otras cajas seguían mostrando el stock viejo hasta que
@@ -17,7 +20,7 @@ const update = async (req, res) => {
     const status = err.status || (/insuficiente|no encontrad/i.test(err.message) ? 400 : 500);
     // `code` viaja hasta la caja: con él distingue "otra caja tocó esta cuenta" de un error
     // corriente y puede rehacer el carrito como venta nueva en vez de dejarlo atascado.
-    res.status(status).json({ ok: false, message: err.message, code: err.code });
+    res.status(status).json({ ok: false, message: err.message, code: err.code, ...turnoCaja.cuerpoRechazo(err) });
   }
 };
 
@@ -114,6 +117,8 @@ const getStats = async (req, res) => {
 // POST /api/sales
 const create = async (req, res) => {
   try {
+    // Sin turno abierto no se factura: la venta no entraría en ningún cierre (ver turnoCaja).
+    await turnoCaja.revisarVentaNueva(req, req.body);
     const data = await salesService.createSale(req.body, req);
     broadcast(req.employee?.company_id ?? 0, 'products:updated', {});
     res.status(201).json({ ok: true, data });
@@ -123,7 +128,7 @@ const create = async (req, res) => {
     // createSale que no traen código: "no encontrad" con a y con o — antes "Serie no encontrada
     // o inactiva" salía 500 (pruebas de dinero, 02-12-2026).
     const status = err.status || (/insuficiente|no encontrad|requerid|inválid|inactiva|no pertenece|depósito|insumo|variantes|ingredientes/i.test(err.message) ? 400 : 500);
-    res.status(status).json({ ok: false, message: err.message });
+    res.status(status).json({ ok: false, message: err.message, ...turnoCaja.cuerpoRechazo(err) });
   }
 };
 
@@ -156,11 +161,12 @@ const cancel = async (req, res) => {
 // POST /api/sales/:id/credit — entrega a crédito: asigna correlativo y deja por cobrar
 const confirmCredit = async (req, res) => {
   try {
+    await turnoCaja.revisarCredito(req, req.params.id);
     const result = await salesService.confirmCreditSale(req.params.id, req);
     broadcast(req.employee?.company_id ?? 0, 'sales:updated', {});
     res.json({ ok: true, ...result });
   } catch (err) {
-    res.status(err.status || 500).json({ ok: false, message: err.message });
+    res.status(err.status || 500).json({ ok: false, message: err.message, ...turnoCaja.cuerpoRechazo(err) });
   }
 };
 

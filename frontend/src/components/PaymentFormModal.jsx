@@ -16,6 +16,7 @@ import { fmtDateShort } from "../helpers/dates";
 import JournalPickerButton from "./cobro/JournalPickerButton";
 import { monedaLocal, monedaDeMetodo, tasasDeMoneda, nombreTasa, conTasa } from "../helpers/currency";
 import TasaSelector from "./cobro/TasaSelector";
+import { useTurnoCobro, AvisoTurno } from "./cobro/AvisoTurno";
 
 const getEmpty = () => ({
   amount: "",
@@ -39,8 +40,13 @@ const getEmpty = () => ({
   pay_parts: [],
 });
 
-export default function PaymentFormModal({ sale: ventaProp, onClose, onSuccess, onSaleChange, lockedJournalId = null, lockedMethod = null, avanceInicial = null }) {
+// `turnoAbierto`: quien abre el modal ya sabe que hay turno de caja (la caja, que no deja
+// facturar sin él), así que no se vuelve a preguntar en cada venta.
+export default function PaymentFormModal({ sale: ventaProp, onClose, onSuccess, onSaleChange, lockedJournalId = null, lockedMethod = null, avanceInicial = null, turnoAbierto = false }) {
   const { notify, baseCurrency, activeCurrencies, monedasCobro = activeCurrencies, activeJournals: allActiveJournals, can, settings } = useApp();
+  // Sin turno abierto el cobro no entra en ningún cierre: se bloquea (AvisoTurno).
+  // Sin conexión no hay a quién preguntar: el cobro ya ocurrió en el mostrador.
+  const turno = useTurnoCobro([ventaProp?.warehouse_id], { omitir: turnoAbierto || !!ventaProp?.offline });
   // La venta puede cambiar sin salir del modal: al quitarle la tasa de divisas vuelve del
   // servidor con su precio normal (ver quitarTasa). Se conserva lo que la pantalla le agregó.
   const [ventaActual, setVentaActual] = useState(null);
@@ -712,6 +718,7 @@ export default function PaymentFormModal({ sale: ventaProp, onClose, onSuccess, 
     } catch (e) {
       // La clave se conserva a propósito: el reintento debe llevar la misma.
       notify(e.message, "err");
+      turno.alRechazo(e);
     }
     setLoading(false);
   };
@@ -782,7 +789,7 @@ export default function PaymentFormModal({ sale: ventaProp, onClose, onSuccess, 
   const faltaDivisas = !!tasaFx && !exenta && sale?.fx_pago_divisas === false && !creditCoversAll && (combinado
     ? partesComb.every(s => esDeLaTasa(s.cur))
     : esDeLaTasa(payCur));
-  const canSubmit = !loading && form.reference_date && !faltaDivisas && !avanceInvalido && (
+  const canSubmit = !loading && form.reference_date && !faltaDivisas && !avanceInvalido && turno.tipo !== "cargando" && !turno.bloqueado && (
     creditCoversAll ||
     (combinado
       ? (!combParteFalta && !combNoUltimoExcede && recibidoComb > 0 && vueltoResuelto)
@@ -1576,6 +1583,8 @@ export default function PaymentFormModal({ sale: ventaProp, onClose, onSuccess, 
           </div>
         </div>
       )}
+
+      <AvisoTurno turno={turno} className="mt-5" />
 
       {/* Acciones */}
       <div className="flex gap-2 mt-6 pt-4 border-t border-border/60 dark:border-white/[0.06]">

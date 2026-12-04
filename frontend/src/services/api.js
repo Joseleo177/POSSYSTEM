@@ -259,6 +259,11 @@ async function requestServidor(path, options = {}) {
     if (res.status === 403) {
       throw buildApiError(403, data.message || "No tienes permisos para esta acción", "FORBIDDEN", data);
     }
+    // El turno de caja que esta pantalla creía abierto ya no lo está (se cerró en otra ventana o
+    // en otro equipo): la caja vuelve a la apertura (useCobroSession escucha este aviso).
+    if (data.code === "TURNO_YA_CERRADO" || data.code === "TURNO_CERRADO") {
+      window.dispatchEvent(new CustomEvent("nxus:turno-cerrado", { detail: data }));
+    }
     // Siempre usar el mensaje real del servidor (ej: "Contraseña incorrecta")
     // El flujo de refresh token ya maneja la sesión expirada por separado
     throw buildApiError(res.status, data.message || "Error en la solicitud", data.code, data);
@@ -745,6 +750,8 @@ export const api = {
     summary:    (id)     => request(`/cash-sessions/${id}/summary`),
     close:      (id, body) => request(`/cash-sessions/${id}/close`,  { method: "POST", body: JSON.stringify(body) }),
     history:    (params) => request("/cash-sessions/history?"        + new URLSearchParams(params)),
+    // ¿Hay turno abierto en las sucursales de lo que se va a cobrar? { exige, sin_turno }
+    turnoCobro: (warehouseIds) => request("/cash-sessions/turno-cobro?" + new URLSearchParams({ warehouse_ids: (warehouseIds || []).join(",") })),
   },
 
   // ── Ingresos ─────────────────────────────────────────────────

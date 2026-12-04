@@ -26,7 +26,7 @@ function KeyHint({ n }) {
     );
 }
 
-export default function SaleConfirmModal({ receipt, saleBalance, baseCurrency, currentCurrency, onNext, onPay, onUndo, onRefresh }) {
+export default function SaleConfirmModal({ receipt, saleBalance, baseCurrency, currentCurrency, onNext, onPay, onUndo, onRefresh, turnoAbierto = false }) {
     const { notify, activeCurrencies, monedasCobro = activeCurrencies, activeJournals, companyInfo, printerWidth, printFormat, company, settings } = useApp();
     // printFormat: el de la sucursal en que se trabaja (ver AppContext). La máquina fiscal, en
     // cambio, es un extra que solo enciende el superusuario (CompanyModal).
@@ -854,6 +854,7 @@ export default function SaleConfirmModal({ receipt, saleBalance, baseCurrency, c
 
             {showPayModal && (
                 <PaymentFormModal
+                    turnoAbierto={turnoAbierto}
                     sale={{ ...receipt, balance: currentBalance, amount_paid: paidBase, fx_pago_divisas: pagoEnDivisas }}
                     // Se le quitó la tasa de divisas desde el cobro: esta pantalla y el ticket
                     // pasan a mostrar el precio normal.

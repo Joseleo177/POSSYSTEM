@@ -13,6 +13,7 @@ import AvisoTasaFecha from "../cobro/AvisoTasaFecha";
 import { Spinner } from "../ui/Spinner";
 import { monedaLocal, monedaDeMetodo, tasasDeMoneda, nombreTasa, conTasa } from "../../helpers/currency";
 import TasaSelector from "../cobro/TasaSelector";
+import { useTurnoCobro, AvisoTurno } from "../cobro/AvisoTurno";
 
 /**
  * Cobro de varias facturas del mismo cliente con un solo monto.
@@ -29,6 +30,9 @@ import TasaSelector from "../cobro/TasaSelector";
 // Cobranza lo manda por su ruta, que además comprueba que el cliente sea del sector de quien cobra.
 export default function BulkPaymentModal({ customer, sales, onClose, onSuccess, submitBulk = null }) {
   const { notify, baseCurrency, activeJournals: allActiveJournals, activeCurrencies, monedasCobro = activeCurrencies, can, settings } = useApp();
+  // Turno de caja de quien cobra en las sucursales de estas facturas: sin él, el cobro no entra
+  // en ningún cierre (AvisoTurno). La cobranza de ruta va por su propia ruta y no lo pide.
+  const turno = useTurnoCobro((sales || []).map(s => s.warehouse_id), { omitir: !!submitBulk });
   // Cobro en divisas aplicado a las facturas que no traen tasa (ver más abajo).
   const [fxOn, setFxOn] = useState(false);
   const [fxText, setFxText] = useState("");
@@ -360,6 +364,7 @@ export default function BulkPaymentModal({ customer, sales, onClose, onSuccess, 
     && (faltaCajaEnSalida || vueltoBase <= 0);
   const canSubmit = !loading && form.reference_date && amountBase > 0
     && !faltaDiarioCambio && !vueltoExcedido
+    && turno.tipo !== "cargando" && !turno.bloqueado
     && (combinado
       ? (!combParteFalta && !combNoUltimoExcede)
       : !!form.journal_id);
@@ -423,6 +428,7 @@ export default function BulkPaymentModal({ customer, sales, onClose, onSuccess, 
     } catch (e) {
       // La clave se conserva: el reintento debe llevar la misma.
       notify(e.message, "err");
+      turno.alRechazo(e);
     }
     setLoading(false);
   };
@@ -942,6 +948,8 @@ export default function BulkPaymentModal({ customer, sales, onClose, onSuccess, 
           {repartoBulk}
         </aside>
       </div>
+
+      <AvisoTurno turno={turno} className="mt-5" />
 
       <div className="flex gap-2 mt-6 pt-4 border-t border-border/60 dark:border-white/[0.06]">
         <button onClick={onClose} className="btn-outline h-11 px-5 rounded-lg text-[13px] font-medium">
