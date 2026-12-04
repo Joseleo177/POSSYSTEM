@@ -113,6 +113,38 @@ export function AppProvider({ children }) {
   };
   const logout = () => { localStorage.removeItem("pos_token"); setEmployee(null); };
 
+  // Las pestañas y la app instalada del mismo navegador comparten el token (localStorage) y
+  // cada petición lo lee al salir (api.js). Si en otra ventana se cierra la sesión o entra otra
+  // persona, esta seguía mostrando a quien estaba, pero sus ventas y cobros salían ya con el
+  // token nuevo: la pantalla decía "Administrador" y el servidor anotaba a la cajera, o al revés
+  // (04-12-2026). Ahora la ventana se recarga y queda con la sesión que de verdad tiene. Un token
+  // renovado del mismo usuario y empresa no cuenta: eso lo hace el refresco en cualquier ventana.
+  useEffect(() => {
+    const duenoDe = (token) => {
+      try {
+        const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+        return `${p.id}:${p.company_id ?? ""}`;
+      } catch { return null; }
+    };
+    // Mientras se revisa la sesión guardada no hay empleado todavía, y no es que no haya sesión.
+    if (!authChecked) return;
+    const actual = employee ? `${employee.id}:${employee.company_id ?? ""}` : null;
+    const alCambiar = (e) => {
+      if (e.storageArea !== localStorage || (e.key !== "pos_token" && e.key !== null)) return;
+      const token = localStorage.getItem("pos_token");
+      const nuevo = token ? duenoDe(token) : null;
+      if (nuevo === actual) return;
+      if (actual) {
+        try {
+          sessionStorage.setItem("nxus_aviso_login", nuevo ? "otro" : "Se cerró la sesión en otra ventana de este equipo.");
+        } catch { /* modo privado */ }
+      }
+      window.location.reload();
+    };
+    window.addEventListener("storage", alCambiar);
+    return () => window.removeEventListener("storage", alCambiar);
+  }, [authChecked, employee?.id, employee?.company_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Contraseña débil (ver components/CambiarClaveObligatoria.jsx). Se apaga al cambiarla, y se
   // enciende si el servidor la exige con la sesión ya abierta (api.js avisa con este evento).
   const marcarClaveCambiada = useCallback(() => {
@@ -233,6 +265,19 @@ export function AppProvider({ children }) {
     setNotification({ msg, type });
     setTimeout(() => setNotification(null), 2800);
   }, []);
+
+  // La ventana se recargó porque en otra entró otro usuario (ver el efecto de "storage" arriba):
+  // se dice una vez, para que nadie siga creyendo que trabaja con la sesión de antes.
+  useEffect(() => {
+    if (!employee) return;
+    try {
+      const aviso = sessionStorage.getItem("nxus_aviso_login");
+      if (aviso) {
+        sessionStorage.removeItem("nxus_aviso_login");
+        notify(aviso === "otro" ? `Se entró con otro usuario en otra ventana. Ahora estás como ${employee.name}.` : aviso, "err");
+      }
+    } catch { /* modo privado */ }
+  }, [employee?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Settings ───────────────────────────────────────────────
   const [settings, setSettings] = useState({});

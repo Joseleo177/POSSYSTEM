@@ -182,15 +182,24 @@ function Vista() {
     );
 }
 
+function tomarAvisoDeSesion() {
+    try {
+        const aviso = sessionStorage.getItem("nxus_aviso_login") || "";
+        sessionStorage.removeItem("nxus_aviso_login");
+        return aviso === "otro" ? "" : aviso;
+    } catch { return ""; }
+}
+
 export default function LoginScreen({ onLogin }) {
     const { dark, toggle } = useTheme();
     const [form, setForm] = useState({ username: "", password: "" });
-    const [error, setError] = useState("");
+    // Aviso de que la sesión se cerró en otra ventana (ver AppContext): se muestra una vez.
+    const [error, setError] = useState(tomarAvisoDeSesion);
     const [loading, setLoading] = useState(false);
     const [showPass, setShowPass] = useState(false);
     // El acceso es un modal que se abre con "Iniciar sesión". En un equipo de trabajo ya está
     // abierto y vacío, con el cursor en el usuario: el cajero que entra no busca nada.
-    const [open, setOpen] = useState(esEquipoDeTrabajo);
+    const [open, setOpen] = useState(() => esEquipoDeTrabajo() || !!error);
     const userRef = useRef(null);
 
     // Al abrir, el cursor va al usuario. Escape cierra, como cualquier otro modal del sistema.
