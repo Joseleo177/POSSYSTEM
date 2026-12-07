@@ -18,6 +18,7 @@ import RecetasPage from "../pages/RecetasPage";
 import PedidosPage from "../pages/PedidosPage";
 import ComisionesPage from "../pages/ComisionesPage";
 import PropinasPage from "../pages/PropinasPage";
+import NominaPage from "../pages/NominaPage";
 import AgendaPage from "../pages/AgendaPage";
 import CobranzaPage from "../pages/CobranzaPage";
 
@@ -36,6 +37,7 @@ export const PAGE_COMPONENTS = {
     Clientes: ClientesPage,
     Comisiones: ComisionesPage,
     Propinas: PropinasPage,
+    "Nómina": NominaPage,
     Cobranza: CobranzaPage,
     Contabilidad: ContabilidadPage,
     Reportes: ReportesPage,

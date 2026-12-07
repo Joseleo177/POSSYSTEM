@@ -27,7 +27,7 @@ const getAll = async (req, res) => {
     if (company_id) {
       const { Company, Employee } = require("../models");
       const company = await Company.findByPk(company_id, {
-        attributes: ['id', 'name', 'tax_id', 'plan_name', 'subscription_status', 'expires_at', 'max_users', 'catalog_enabled', 'fabrica_enabled', 'cocina_enabled', 'pedidos_web_enabled', 'comisiones_enabled', 'propinas_enabled', 'citas_enabled', 'cobranza_enabled', 'iva_enabled', 'catalogo_pdf_enabled', 'mayor_enabled', 'farmacia_enabled', 'print_format', 'fiscal_enabled', 'asistente_enabled', 'asistente_plan']
+        attributes: ['id', 'name', 'tax_id', 'plan_name', 'subscription_status', 'expires_at', 'max_users', 'catalog_enabled', 'fabrica_enabled', 'cocina_enabled', 'pedidos_web_enabled', 'comisiones_enabled', 'propinas_enabled', 'nomina_enabled', 'citas_enabled', 'cobranza_enabled', 'iva_enabled', 'catalogo_pdf_enabled', 'mayor_enabled', 'farmacia_enabled', 'print_format', 'fiscal_enabled', 'asistente_enabled', 'asistente_plan']
       });
       if (company) {
         const userCount = await Employee.count({ where: { company_id, active: true } });

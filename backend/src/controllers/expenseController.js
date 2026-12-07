@@ -233,6 +233,17 @@ exports.voidExpense = async (req, res, next) => {
       await anularLiquidacion(expense.cashea_settlement_id);
       return res.json({ ok: true, message: 'Liquidación de Cashea anulada completa: sus ventas vuelven a estar por liquidar' });
     }
+    // Pago de nómina, adelanto o préstamo: se deshace entero desde Nómina (services/nomina).
+    {
+      const { alAnularEgreso } = require('../services/nomina');
+      try {
+        const mensaje = await alAnularEgreso(expense, req);
+        if (mensaje) return res.json({ ok: true, message: mensaje });
+      } catch (e) {
+        if (e.isOperational) return res.status(e.status || 400).json({ ok: false, message: e.message });
+        throw e;
+      }
+    }
 
     await expense.update({ status: 'anulado' });
 

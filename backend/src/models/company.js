@@ -39,6 +39,9 @@ module.exports = (sequelize, DataTypes) => {
     comisiones_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     // Propinas por mesonero o pozo (migración 20261121120000-propinas). Extra, apagado.
     propinas_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // Nómina básica (migración 20261207100000-nomina): sueldo, horario referencial, adelantos,
+    // préstamos y el pago del período. Extra, apagado.
+    nomina_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     // Cobranza por sectores: cobradores de calle que abonan y dejan mercancía a crédito.
     cobranza_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     // Agenda de citas (barberías, consultorios, autolavados; ver services/agenda). Extra que

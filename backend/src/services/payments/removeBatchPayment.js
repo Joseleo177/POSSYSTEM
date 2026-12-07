@@ -19,6 +19,8 @@ module.exports = async function removeBatchPayment(batchId, req) {
   }
   const { esDeCruce, ERROR_PAGO_DE_CRUCE } = require("../cruces");
   if (esDeCruce(clave)) throw Object.assign(new Error(ERROR_PAGO_DE_CRUCE), { status: 400, isOperational: true });
+  const { esDeNomina, ERROR_PAGO_DE_NOMINA } = require("../nomina");
+  if (esDeNomina(clave)) throw Object.assign(new Error(ERROR_PAGO_DE_NOMINA), { status: 400, isOperational: true });
 
   const t = await sequelize.transaction();
   try {

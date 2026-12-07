@@ -33,6 +33,7 @@ async function alcance(req, warehouse_id, alias) {
 // "Cobro · Caja Bs · Pago móvil · Ref. 1234" / "Cruce de cuentas #3".
 function conceptoPago(p, verbo) {
   if (p.payment_method === "cruce") return `Cruce de cuentas${p.batch_id ? ` #${String(p.batch_id).slice(6)}` : ""}`;
+  if (p.payment_method === "nomina") return `Descuento de nómina${p.batch_id ? ` #${String(p.batch_id).slice(7)}` : ""}`;
   // El método solo si agrega algo: "Efectivo Bs · Efectivo" repite lo mismo.
   const repetido = p.metodo && p.caja && p.caja.toLowerCase().includes(p.metodo.toLowerCase());
   const partes = [verbo, p.caja, p.metodo && !repetido ? p.metodo : null].filter(Boolean);

@@ -118,12 +118,13 @@ const getAll = async (req, res) => {
 // Fábrica y Cocina solo se ofrecen a la empresa que tiene el módulo: en las demás serían
 // casillas que no abren nada.
 const getPermissionCatalog = async (req, res) => {
-  let fabrica = false, cocina = false, pedidosWeb = false, comisiones = false, citas = false, cobranza = false, propinas = false, farmacia = false, asistente = false;
+  let fabrica = false, cocina = false, pedidosWeb = false, comisiones = false, citas = false, cobranza = false, propinas = false, farmacia = false, asistente = false, nomina = false;
   try {
     if (req.company_id) {
       const { Company } = require("../models");
-      const c = await Company.findByPk(req.company_id, { attributes: ['fabrica_enabled', 'cocina_enabled', 'pedidos_web_enabled', 'comisiones_enabled', 'citas_enabled', 'cobranza_enabled', 'propinas_enabled', 'farmacia_enabled', 'asistente_enabled'] });
+      const c = await Company.findByPk(req.company_id, { attributes: ['fabrica_enabled', 'cocina_enabled', 'pedidos_web_enabled', 'comisiones_enabled', 'citas_enabled', 'cobranza_enabled', 'propinas_enabled', 'farmacia_enabled', 'asistente_enabled', 'nomina_enabled'] });
       asistente = !!c?.asistente_enabled;
+      nomina = !!c?.nomina_enabled;
       propinas = !!c?.propinas_enabled;
       fabrica = !!c?.fabrica_enabled;
       cocina = !!c?.cocina_enabled;
@@ -135,7 +136,7 @@ const getPermissionCatalog = async (req, res) => {
     }
   } catch { /* sin la empresa, el catálogo sale sin los módulos extra */ }
   const data = MODULES
-    .filter(m => (m.key !== 'factory' || fabrica) && (!['kitchen', 'tables', 'production'].includes(m.key) || cocina) && (m.key !== 'commissions' || comisiones) && (m.key !== 'tips' || propinas) && (m.key !== 'agenda' || citas) && (m.key !== 'cobranza' || cobranza) && (m.key !== 'pharmacy' || farmacia) && (m.key !== 'assistant' || asistente))
+    .filter(m => (m.key !== 'factory' || fabrica) && (!['kitchen', 'tables', 'production'].includes(m.key) || cocina) && (m.key !== 'commissions' || comisiones) && (m.key !== 'tips' || propinas) && (m.key !== 'nomina' || nomina) && (m.key !== 'agenda' || citas) && (m.key !== 'cobranza' || cobranza) && (m.key !== 'pharmacy' || farmacia) && (m.key !== 'assistant' || asistente))
     // Confirmar pagos reportados es del extra de pedidos web: sin él la casilla no abriría nada.
     .map(m => (m.key === 'accounting' && !pedidosWeb ? { ...m, actions: m.actions.filter(a => a.key !== 'confirm') } : m));
   res.json({ ok: true, data });

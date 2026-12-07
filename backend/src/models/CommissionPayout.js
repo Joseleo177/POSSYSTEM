@@ -17,6 +17,8 @@ module.exports = (sequelize, DataTypes) => {
     paid_at:     { type: DataTypes.DATEONLY, allowNull: false },
     notes:       { type: DataTypes.STRING(300), allowNull: true },
     employee_id: { type: DataTypes.INTEGER, allowNull: true },
+    // Pagada dentro de un recibo de Nómina: cuenta mientras el recibo esté vivo.
+    nomina_recibo_id: { type: DataTypes.INTEGER, allowNull: true },
     created_at:  { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   }, {
     sequelize,

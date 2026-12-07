@@ -150,6 +150,17 @@ export const TAB_ICONS = {
             />
         </svg>
     ),
+    // Un sobre de pago con una persona: lo que se le paga a cada trabajador.
+    "Nómina": (cls = "w-5 h-5") => (
+        <svg className={cls} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.8}
+                d="M3 7.5A1.5 1.5 0 014.5 6h15A1.5 1.5 0 0121 7.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 16.5v-9zM9 11.5a2 2 0 100-4 2 2 0 000 4zM5.5 15.5a3.5 3.5 0 017 0M15 10h3M15 13h3"
+            />
+        </svg>
+    ),
     // Un libro de recetas abierto.
     Recetas: (cls = "w-5 h-5") => (
         <svg className={cls} fill="none" stroke="currentColor" viewBox="0 0 24 24">

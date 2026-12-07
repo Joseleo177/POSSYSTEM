@@ -909,6 +909,24 @@ export const api = {
     payPool:      (body)          => request("/tips/pool/payouts", { method: "POST", body: JSON.stringify(body) }),
     voidPayout:   (id)            => request(`/tips/payouts/${id}`, { method: "DELETE" }),
   },
+  // Nómina básica (extra por empresa, ver services/nomina en el backend). La persona es la misma
+  // de Comisiones y Propinas (tabla sellers) con su sueldo y horario.
+  nomina: {
+    personal:      (all = false)   => request(`/nomina/personal${all ? "?all=1" : ""}`),
+    crearPersona:  (body)          => request("/nomina/personal", { method: "POST", body: JSON.stringify(body) }),
+    editarPersona: (id, body)      => request(`/nomina/personal/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+    fichaCliente:  (id)            => request(`/nomina/personal/${id}/ficha-cliente`, { method: "POST" }),
+    usuarios:      ()              => request("/nomina/usuarios"),
+    resumen:       ()              => request("/nomina/resumen"),
+    prepago:       (id)            => request(`/nomina/personal/${id}/prepago`),
+    recibos:       (params = {})   => request("/nomina/recibos?" + new URLSearchParams(params)),
+    recibo:        (id)            => request(`/nomina/recibos/${id}`),
+    pagar:         (body)          => request("/nomina/recibos", { method: "POST", body: JSON.stringify(body) }),
+    anularRecibo:  (id)            => request(`/nomina/recibos/${id}/anular`, { method: "POST" }),
+    anticipos:     (params = {})   => request("/nomina/anticipos?" + new URLSearchParams(params)),
+    crearAnticipo: (body)          => request("/nomina/anticipos", { method: "POST", body: JSON.stringify(body) }),
+    anularAnticipo:(id)            => request(`/nomina/anticipos/${id}/anular`, { method: "POST" }),
+  },
   // Agenda de citas (extra por empresa, ver services/agenda en el backend).
   agenda: {
     day:        (params = {})   => request("/agenda/day?" + new URLSearchParams(params)),

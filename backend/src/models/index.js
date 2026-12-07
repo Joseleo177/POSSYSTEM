@@ -55,6 +55,7 @@ const tenantModels = [
   'IvaDeclaration', 'IvaPriceAdjustment',
   'TipPayout', 'TipReassignment',
   'SalePrescription',
+  'NominaAnticipo', 'NominaRecibo', 'NominaReciboLinea',
 ];
 
 const applyTenantFilter = (modelName, options) => {

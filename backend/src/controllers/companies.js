@@ -61,7 +61,7 @@ const create = async (req, res) => {
   try {
     if (!req.is_superuser) return res.status(403).json({ ok: false, message: "Acceso denegado" });
 
-    const { name, tax_id, address, phone, email, plan_name, subscription_status, expires_at, max_users, catalog_enabled, fabrica_enabled, cocina_enabled, pedidos_web_enabled, seo_enabled, comisiones_enabled, propinas_enabled, citas_enabled, cobranza_enabled, iva_enabled, catalogo_pdf_enabled, mayor_enabled, farmacia_enabled, print_format, fiscal_enabled, admin_username, admin_password } = req.body;
+    const { name, tax_id, address, phone, email, plan_name, subscription_status, expires_at, max_users, catalog_enabled, fabrica_enabled, cocina_enabled, pedidos_web_enabled, seo_enabled, comisiones_enabled, propinas_enabled, nomina_enabled, citas_enabled, cobranza_enabled, iva_enabled, catalogo_pdf_enabled, mayor_enabled, farmacia_enabled, print_format, fiscal_enabled, admin_username, admin_password } = req.body;
     if (!name) return res.status(400).json({ ok: false, message: "Nombre es requerido" });
 
     const wantedUser = admin_username?.trim() || null;
@@ -115,6 +115,7 @@ const create = async (req, res) => {
         pedidos_web_enabled: !!pedidos_web_enabled && !!catalog_enabled,
         comisiones_enabled: !!comisiones_enabled,
         propinas_enabled: !!propinas_enabled,
+        nomina_enabled: !!nomina_enabled,
         cobranza_enabled: !!cobranza_enabled,
         citas_enabled: !!citas_enabled,
         iva_enabled: !!iva_enabled,
@@ -276,7 +277,7 @@ const update = async (req, res) => {
   try {
     if (!req.is_superuser) return res.status(403).json({ ok: false, message: "Acceso denegado" });
     const { id } = req.params;
-    const { name, tax_id, address, phone, email, active, plan_name, subscription_status, expires_at, max_users, catalog_enabled, fabrica_enabled, cocina_enabled, pedidos_web_enabled, seo_enabled, comisiones_enabled, propinas_enabled, citas_enabled, cobranza_enabled, iva_enabled, catalogo_pdf_enabled, mayor_enabled, farmacia_enabled, print_format, fiscal_enabled } = req.body;
+    const { name, tax_id, address, phone, email, active, plan_name, subscription_status, expires_at, max_users, catalog_enabled, fabrica_enabled, cocina_enabled, pedidos_web_enabled, seo_enabled, comisiones_enabled, propinas_enabled, nomina_enabled, citas_enabled, cobranza_enabled, iva_enabled, catalogo_pdf_enabled, mayor_enabled, farmacia_enabled, print_format, fiscal_enabled } = req.body;
 
     const company = await Company.findByPk(id);
     if (!company) return res.status(404).json({ ok: false, message: "Empresa no encontrada" });
@@ -291,6 +292,7 @@ const update = async (req, res) => {
       pedidos_web_enabled: !!pedidos_web_enabled && !!catalog_enabled,
       comisiones_enabled: comisiones_enabled === undefined ? company.comisiones_enabled : !!comisiones_enabled,
       propinas_enabled: propinas_enabled === undefined ? company.propinas_enabled : !!propinas_enabled,
+      nomina_enabled: nomina_enabled === undefined ? company.nomina_enabled : !!nomina_enabled,
       cobranza_enabled: cobranza_enabled === undefined ? company.cobranza_enabled : !!cobranza_enabled,
       citas_enabled: citas_enabled === undefined ? company.citas_enabled : !!citas_enabled,
       iva_enabled: iva_enabled === undefined ? company.iva_enabled : !!iva_enabled,

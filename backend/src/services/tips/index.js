@@ -29,8 +29,11 @@ const r5 = (n) => Math.round((parseFloat(n) || 0) * 1e5) / 1e5;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status, isOperational: true });
 const q = (sql, replacements, transaction) => sequelize.query(sql, { replacements, type: Sequelize.QueryTypes.SELECT, transaction });
 
-// Pagos que cuentan: los de egreso vivo.
-const PAGO_VIVO = `EXISTS (SELECT 1 FROM expenses e WHERE e.id = tp.expense_id AND e.status <> 'anulado')`;
+// Pagos que cuentan: los de egreso vivo. Los pagados dentro de un recibo de Nómina, mientras el
+// recibo esté vivo (puede no tener egreso si el neto fue 0).
+const PAGO_VIVO = `(CASE WHEN tp.nomina_recibo_id IS NOT NULL
+    THEN EXISTS (SELECT 1 FROM nomina_recibos nr WHERE nr.id = tp.nomina_recibo_id AND nr.estado = 'activo')
+    ELSE EXISTS (SELECT 1 FROM expenses e WHERE e.id = tp.expense_id AND e.status <> 'anulado') END)`;
 
 // ── Ajustes de la empresa ────────────────────────────────────────────────────
 
@@ -209,6 +212,21 @@ async function saldoPersona(sellerId, companyId, transaction) {
   return r2((row?.ganado || 0) - (row?.pagado || 0));
 }
 
+// Lo que se le debe hoy a cada persona (sin el pozo), de una vez: Map id → saldo. Para Nómina.
+async function saldos(companyId) {
+  const [ganado, pagado] = await Promise.all([
+    q(`WITH ${eventos("AND NOT s.tip_pool AND s.tip_seller_id IS NOT NULL")}
+       SELECT seller_id, COALESCE(SUM(tip), 0)::float AS monto FROM te WHERE NOT pool GROUP BY seller_id`, { cid: companyId }),
+    q(`SELECT tp.seller_id, COALESCE(SUM(tp.amount), 0)::float AS monto FROM tip_payouts tp
+        WHERE tp.company_id = :cid AND NOT tp.from_pool AND ${PAGO_VIVO} GROUP BY tp.seller_id`, { cid: companyId }),
+  ]);
+  const m = new Map();
+  for (const g of ganado) m.set(g.seller_id, g.monto);
+  for (const p of pagado) m.set(p.seller_id, (m.get(p.seller_id) || 0) - p.monto);
+  for (const [k, v] of m) m.set(k, r2(v));
+  return m;
+}
+
 async function saldoPozo(companyId, transaction) {
   const [row] = await q(`
     WITH ${eventos("AND s.tip_pool")}
@@ -312,10 +330,10 @@ async function statement(sellerId, { company_id, date_from, date_to }) {
                   COALESCE((SELECT SUM(tp.amount) FROM tip_payouts tp
                              WHERE tp.seller_id = :sid AND NOT tp.from_pool AND tp.paid_at < '${df}'::date AND ${PAGO_VIVO}), 0)::float AS pagado`, rep)
       : Promise.resolve([{ ganado: 0, pagado: 0 }]),
-    q(`SELECT tp.id, tp.amount::float AS amount, tp.from_pool, tp.paid_at, tp.period_from, tp.period_to, tp.notes, tp.expense_id,
+    q(`SELECT tp.id, tp.amount::float AS amount, tp.from_pool, tp.paid_at, tp.period_from, tp.period_to, tp.notes, tp.expense_id, tp.nomina_recibo_id,
               COALESCE(e.rate, 1)::float AS rate, e.amount::float AS expense_amount, e.reference,
               j.name AS journal_name, cu.symbol AS currency_symbol,
-              (e.id IS NOT NULL AND e.status <> 'anulado') AS vivo
+              ${PAGO_VIVO} AS vivo
          FROM tip_payouts tp
          LEFT JOIN expenses e ON e.id = tp.expense_id
          LEFT JOIN payment_journals j ON j.id = e.payment_journal_id
@@ -533,6 +551,7 @@ async function createPoolPayout(body, req) {
 async function voidPayout(payoutId, req) {
   const payout = await TipPayout.findByPk(payoutId);
   if (!payout) throw fail("Pago no encontrado", 404);
+  if (payout.nomina_recibo_id) throw fail(`Esta propina se pagó en el recibo de nómina #${payout.nomina_recibo_id}. Para deshacerla, anula ese recibo en Nómina.`);
   const expense = payout.expense_id ? await Expense.findByPk(payout.expense_id) : null;
   if (!expense || expense.status === "anulado") throw fail("Ese pago ya está anulado");
   await assertWarehouseAccess(req, expense.warehouse_id, { optional: true });
@@ -546,6 +565,6 @@ function localHoy() {
 }
 
 module.exports = {
-  propinasActivas, modoReparto, propinaDeVenta, asignarMesonero,
+  propinasActivas, modoReparto, propinaDeVenta, asignarMesonero, saldoPersona, saldos,
   report, statement, sales, history, reassign, createPayout, createPoolPayout, voidPayout,
 };

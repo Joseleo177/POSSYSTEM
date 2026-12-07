@@ -37,6 +37,11 @@ module.exports = async function cancelSale(id, req) {
       if (deCruce) {
         throw Object.assign(new Error(`Esta factura está saldada con un cruce de cuentas (#${deCruce.batch_id.slice(6)}). Anula primero el cruce desde la ficha del contacto.`), { status: 400, isOperational: true });
       }
+      // Lo mismo si se descontó del pago de nómina de un trabajador (services/nomina).
+      const deNomina = await Payment.findOne({ where: { sale_id: sale.id, batch_id: { [Op.like]: "nomina:%" } }, attributes: ["batch_id"], transaction });
+      if (deNomina) {
+        throw Object.assign(new Error(`Esta factura se descontó del recibo de nómina #${deNomina.batch_id.slice(7)}. Anula primero ese recibo en Nómina.`), { status: 400, isOperational: true });
+      }
     }
 
     const items = await SaleItem.findAll({

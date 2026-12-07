@@ -30,6 +30,8 @@ export const ALL_TABS = [
     // Propinas: extra por empresa. Marcar la propina y elegir el mesonero en la caja no pide
     // este permiso (va con cobrar); la pantalla es del dueño.
     { key: "Propinas",      label: "Propinas",      mobileLabel: "Propinas",   perm: "tips.view",       companyFlag: "propinas_enabled", color: "from-amber-500 to-amber-700" },
+    // Nómina básica: extra por empresa. Sueldo, horario referencial, adelantos, préstamos y pago.
+    { key: "Nómina",        label: "Nómina",        mobileLabel: "Nómina",     perm: "nomina.view",     companyFlag: "nomina_enabled", color: "from-sky-500 to-sky-700" },
     // Cobranza por sectores: extra por empresa. El cobrador de calle ve solo sus sectores.
     { key: "Cobranza",      label: "Cobranza",      mobileLabel: "Cobranza",   perm: ["cobranza.view", "cobranza.manage"], companyFlag: "cobranza_enabled", color: "from-emerald-500 to-emerald-700" },
     { key: "Contabilidad",  label: "Contabilidad",  mobileLabel: "Contab.",    perm: "accounting.view", color: "from-green-500 to-green-700" },

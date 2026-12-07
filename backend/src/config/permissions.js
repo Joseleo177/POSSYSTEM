@@ -191,6 +191,18 @@ const MODULES = [
     ],
   },
   {
+    // Nómina básica: solo en empresas con companies.nomina_enabled (ver routes/nomina.js). Nuevo,
+    // fuera de todo LEGACY_MAP: de entrada solo el admin. Ver el sueldo de cada persona ya es
+    // información sensible: va con 'view'.
+    key: 'nomina',
+    label: 'Nómina',
+    actions: [
+      { key: 'view',   label: 'Ver sueldos, recibos, adelantos y préstamos' },
+      { key: 'manage', label: 'Crear y editar el personal, su sueldo y horario' },
+      { key: 'pay',    label: 'Pagar, dar adelantos y préstamos, y anularlos' },
+    ],
+  },
+  {
     // Cobranza por sectores: solo en empresas con companies.cobranza_enabled (ver
     // routes/cobranza.js). Nuevo, fuera de todo LEGACY_MAP: de entrada solo el admin. Quien no
     // tiene 'all' ve solo los sectores donde está asignado.

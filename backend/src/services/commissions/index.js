@@ -58,7 +58,8 @@ const eventos = (filtro) => `
       FROM payments p
      -- El cruce de cuentas (services/cruces) no pasa por caja pero SÍ cobra la factura: la
      -- tienda recibió el valor en mercancía. Comisiona igual que un cobro (decisión 23-11-2026).
-     WHERE p.sale_id IN (SELECT id FROM v) AND (p.payment_journal_id IS NOT NULL OR p.payment_method = 'cruce') AND p.amount > 0
+     -- Lo mismo el descuento de nómina (services/nomina): el trabajador pagó con su sueldo.
+     WHERE p.sale_id IN (SELECT id FROM v) AND (p.payment_journal_id IS NOT NULL OR p.payment_method IN ('cruce', 'nomina')) AND p.amount > 0
     UNION ALL
     SELECT r.sale_id, r.created_at, 2, r.id, 'devolucion', -r.total, 0, NULL, NULL, NULL
       FROM returns r
@@ -87,15 +88,29 @@ const eventos = (filtro) => `
 
 // Liquidaciones que cuentan: las de egreso vivo. Anular el egreso en Contabilidad deshace la
 // liquidación; si después se borra el egreso anulado, expense_id queda nulo y tampoco cuenta.
-const PAGO_VIVO = `EXISTS (SELECT 1 FROM expenses e WHERE e.id = cp.expense_id AND e.status <> 'anulado')`;
+// Pagada dentro de un recibo de Nómina: cuenta mientras el recibo esté vivo (puede no tener egreso
+// si el neto fue 0); anular el recibo, o su egreso, la deshace.
+const PAGO_VIVO = `(CASE WHEN cp.nomina_recibo_id IS NOT NULL
+    THEN EXISTS (SELECT 1 FROM nomina_recibos nr WHERE nr.id = cp.nomina_recibo_id AND nr.estado = 'activo')
+    ELSE EXISTS (SELECT 1 FROM expenses e WHERE e.id = cp.expense_id AND e.status <> 'anulado') END)`;
 
 const q = (sql, replacements) => sequelize.query(sql, { replacements, type: Sequelize.QueryTypes.SELECT });
 
 // ── Vendedores ───────────────────────────────────────────────────────────────
 
+// Datos de Nómina de la ficha (sueldo, horario, ...): solo los lee el módulo Nómina. Comisiones,
+// Propinas y la caja comparten la tabla y no deben verlos.
+const DE_NOMINA = ["en_nomina", "cargo", "fecha_ingreso", "sueldo", "frecuencia", "horario", "customer_id"];
+const sinNomina = (s) => {
+  const o = typeof s?.toJSON === "function" ? s.toJSON() : { ...s };
+  for (const k of DE_NOMINA) delete o[k];
+  return o;
+};
+
 async function listSellers({ all = false } = {}) {
   const rows = await Seller.findAll({
     where: all ? {} : { active: true },
+    attributes: { exclude: DE_NOMINA },
     order: [["active", "DESC"], ["code", "ASC"], ["name", "ASC"]],
   });
   return rows.map(s => ({ ...s.toJSON(), commission_pct: parseFloat(s.commission_pct) }));
@@ -130,11 +145,11 @@ async function saveSeller(id, body) {
     employee_id: parseInt(body.employee_id) || null,
     active: body.active !== false,
   };
-  if (!id) return Seller.create(datos);
+  if (!id) return sinNomina(await Seller.create(datos));
   const seller = await Seller.findByPk(id);
   if (!seller) throw fail("Vendedor no encontrado", 404);
   // Cambiar el % no toca lo vendido: cada venta guardó el suyo (sales.seller_pct).
-  return seller.update(datos);
+  return sinNomina(await seller.update(datos));
 }
 
 // Vendedor de una venta: de esta empresa (el filtro por empresa del modelo) y activo. Devuelve
@@ -241,10 +256,10 @@ async function statement(sellerId, { company_id, date_from, date_to }) {
                   COALESCE((SELECT SUM(cp.amount) FROM commission_payouts cp
                              WHERE cp.seller_id = :sid AND cp.paid_at < '${df}'::date AND ${PAGO_VIVO}), 0)::float AS pagado`, rep)
       : Promise.resolve([{ ganado: 0, pagado: 0 }]),
-    q(`SELECT cp.id, cp.amount::float AS amount, cp.paid_at, cp.notes, cp.expense_id,
+    q(`SELECT cp.id, cp.amount::float AS amount, cp.paid_at, cp.notes, cp.expense_id, cp.nomina_recibo_id,
               e.amount::float AS expense_amount, COALESCE(e.rate, 1)::float AS rate, e.reference,
               j.name AS journal_name, cu.symbol AS currency_symbol, em.full_name AS employee_name,
-              (e.id IS NOT NULL AND e.status <> 'anulado') AS vivo
+              ${PAGO_VIVO} AS vivo
          FROM commission_payouts cp
          LEFT JOIN expenses e ON e.id = cp.expense_id
          LEFT JOIN payment_journals j ON j.id = e.payment_journal_id
@@ -267,7 +282,7 @@ async function statement(sellerId, { company_id, date_from, date_to }) {
   const ganado = movs.reduce((a, m) => a + m.commission, 0);
   const pagado = pagos.filter(p => p.vivo).reduce((a, p) => a + p.amount, 0);
   return {
-    seller: { ...seller.toJSON(), commission_pct: parseFloat(seller.commission_pct) },
+    seller: { ...sinNomina(seller), commission_pct: parseFloat(seller.commission_pct) },
     opening: r2(apertura),
     earned: r2(ganado),
     returned: r2(movs.filter(m => m.kind === "devolucion").reduce((a, m) => a + m.commission, 0)),
@@ -289,6 +304,20 @@ async function balanceOf(sellerId, company_id, transaction) {
     { replacements: { cid: company_id, sid: sellerId }, type: Sequelize.QueryTypes.SELECT, transaction },
   );
   return r2((row?.ganado || 0) - (row?.pagado || 0));
+}
+
+// Saldo de hoy de todos los vendedores de una vez (Nómina, resumen del personal): Map id → saldo.
+async function saldos(company_id) {
+  const [ganado, pagado] = await Promise.all([
+    q(`WITH ${eventos("")} SELECT seller_id, COALESCE(SUM(commission), 0)::float AS monto FROM ce GROUP BY seller_id`, { cid: company_id }),
+    q(`SELECT cp.seller_id, COALESCE(SUM(cp.amount), 0)::float AS monto FROM commission_payouts cp
+        WHERE cp.company_id = :cid AND ${PAGO_VIVO} GROUP BY cp.seller_id`, { cid: company_id }),
+  ]);
+  const m = new Map();
+  for (const g of ganado) m.set(g.seller_id, g.monto);
+  for (const p of pagado) m.set(p.seller_id, (m.get(p.seller_id) || 0) - p.monto);
+  for (const [k, v] of m) m.set(k, r2(v));
+  return m;
 }
 
 // ── Liquidar ─────────────────────────────────────────────────────────────────
@@ -360,6 +389,7 @@ async function createPayout(sellerId, body, req) {
 async function voidPayout(payoutId, req) {
   const payout = await CommissionPayout.findByPk(payoutId);
   if (!payout) throw fail("Liquidación no encontrada", 404);
+  if (payout.nomina_recibo_id) throw fail(`Esta comisión se pagó en el recibo de nómina #${payout.nomina_recibo_id}. Para deshacerla, anula ese recibo en Nómina.`);
   const expense = payout.expense_id ? await Expense.findByPk(payout.expense_id) : null;
   if (!expense || expense.status === "anulado") throw fail("Esa liquidación ya está anulada");
   await assertWarehouseAccess(req, expense.warehouse_id, { optional: true });
@@ -373,4 +403,4 @@ function localHoy() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-module.exports = { listSellers, saveSeller, sellerForSale, report, statement, createPayout, voidPayout };
+module.exports = { listSellers, saveSeller, sellerForSale, report, statement, createPayout, voidPayout, balanceOf, saldos, DE_NOMINA };

@@ -158,6 +158,7 @@ app.use("/api/factory", require("./routes/factory"));             // auth+permit
 app.use("/api/kitchen", require("./routes/kitchen"));             // auth+permit+módulo dentro
 app.use("/api/commissions", require("./routes/commissions"));         // auth+permit+módulo dentro
 app.use("/api/tips", require("./routes/tips"));                // auth+permit+módulo dentro
+app.use("/api/nomina", require("./routes/nomina"));              // auth+permit+módulo dentro
 app.use("/api/cobranza", require("./routes/cobranza"));            // auth+permit+módulo dentro
 app.use("/api/agenda", require("./routes/agenda"));              // auth+módulo dentro; permisos en el servicio
 app.use("/api/tables", require("./routes/tables"));              // auth+permit+módulo dentro
