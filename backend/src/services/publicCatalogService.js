@@ -392,12 +392,13 @@ async function getStore(token, { warehouse_id } = {}) {
       })),
       // Las sucursales que atienden público. El cliente elige en cuál compra: el stock y
       // el pedido son de esa tienda, no del negocio en general. Los depósitos quedan
-      // fuera —no atienden a nadie— y de cada sucursal solo sale el nombre.
+      // fuera —no atienden a nadie— y de cada sucursal solo sale el nombre y, con los pedidos
+      // encendidos, su WhatsApp propio (null = el de la empresa, `store.whatsapp`).
       warehouses: (await Warehouse.findAll({
         where: { active: true, sells: true },
-        attributes: ["id", "name"],
+        attributes: ["id", "name", "whatsapp"],
         order: [["sort_order", "ASC"], ["name", "ASC"]],
-      })).map((w) => ({ id: w.id, name: w.name })),
+      })).map((w) => ({ id: w.id, name: w.name, whatsapp: ordersEnabled ? normalizeWhatsapp(w.whatsapp) : null })),
       // Entrega (retiro, delivery por zonas) y los métodos con que se puede pagar el pedido.
       // Depende de la sucursal: cada una tiene sus zonas y sus cuentas.
       checkout: ordersEnabled ? await catalogCheckout.configPublica(company_id, whId) : null,
@@ -950,7 +951,8 @@ const ORDER_STAGES = {
 // o si tiene factura va aparte (paid / invoice_number), en el dato "Pago" del detalle.
 // Un pedido aceptado antes de existir las etapas, sin fulfillment_status, sigue como estaba.
 const PAGADO = ["pagado", "exonerado"];
-function etapaCliente(j) {
+// `cubierto`: ya pagó, aunque la venta siga sin factura (pago reportado que la tienda confirmó).
+function etapaCliente(j, cubierto = PAGADO.includes(j.status)) {
   if (j.status === "pedido" || j.status === "anulado" || !j.fulfillment_status) return ORDER_STAGES[j.status];
   const delivery = j.fulfillment === "delivery";
   switch (j.fulfillment_status) {
@@ -961,7 +963,7 @@ function etapaCliente(j) {
     case "en_camino":
       return { stage: "en_camino", label: "En camino", detail: "Va hacia tu dirección" };
     case "entregado":
-      return { stage: "entregado", label: "Entregado", detail: PAGADO.includes(j.status) ? "Gracias por tu compra" : "Falta registrar el pago" };
+      return { stage: "entregado", label: "Entregado", detail: cubierto ? "Gracias por tu compra" : "Falta registrar el pago" };
     default:
       return { stage: "confirmado", label: "Confirmado", detail: "Están preparando tu pedido" };
   }
@@ -1023,8 +1025,10 @@ async function getMyOrders(token, document) {
       : new Map();
     const almIds = [...new Set(sales.map((s) => s.warehouse_id || s.requested_warehouse_id).filter(Boolean))];
     const sucursales = almIds.length
-      ? new Map((await Warehouse.findAll({ where: { id: { [Op.in]: almIds } }, attributes: ["id", "name"], raw: true })).map((w) => [w.id, w.name]))
+      ? new Map((await Warehouse.findAll({ where: { id: { [Op.in]: almIds } }, attributes: ["id", "name", "whatsapp"], raw: true })).map((w) => [w.id, w]))
       : new Map();
+    // El número de la empresa, para los pedidos de sedes sin WhatsApp propio.
+    const waEmpresa = normalizeWhatsapp((await Setting.findOne({ where: { key: "catalog_whatsapp" }, attributes: ["value"], raw: true }))?.value);
 
     // Pedidos que la tienda rechazó (módulo Pedidos): la venta se borró, pero el cliente ve el
     // motivo en vez de un pedido que desaparece sin explicación.
@@ -1047,7 +1051,10 @@ async function getMyOrders(token, document) {
     return {
       orders: [...rechazos, ...sales.map((s) => {
         const j = s.toJSON();
-        const stage = etapaCliente(j);
+        const owed = faltaPorId.has(j.id) ? faltaPorId.get(j.id) : null;
+        const cubierto = PAGADO.includes(j.status)
+          || ((reportes.get(j.id) || []).some((r) => r.status === "confirmado") && owed != null && owed <= 0.009);
+        const stage = etapaCliente(j, cubierto);
         return {
           id: j.id,
           total: parseFloat(j.total),
@@ -1058,7 +1065,9 @@ async function getMyOrders(token, document) {
           stage_label: stage.label,
           stage_detail: stage.detail,
           fulfillment: j.fulfillment || null,
-          branch: sucursales.get(j.warehouse_id || j.requested_warehouse_id) || null,
+          branch: sucursales.get(j.warehouse_id || j.requested_warehouse_id)?.name || null,
+          // "Escribir a la tienda" de este pedido va a su sede, aunque el cliente ya mire otra.
+          contact_whatsapp: normalizeWhatsapp(sucursales.get(j.warehouse_id || j.requested_warehouse_id)?.whatsapp) || waEmpresa,
           delivery_address: j.delivery_address || null,
           delivery_reference: j.delivery_reference || null,
           // Desglose del recargo: el delivery y el adicional que sumó la tienda al revisarlo, con
@@ -1069,7 +1078,7 @@ async function getMyOrders(token, document) {
           extra_charge_reason: j.extra_charge_reason || null,
           payments: reportes.get(j.id) || [],
           // Lo que todavía puede pagar desde el catálogo (null = ya no aplica).
-          owed: faltaPorId.has(j.id) ? faltaPorId.get(j.id) : null,
+          owed,
           items: (j.SaleItems || []).map((i) => ({
             name: i.name,
             quantity: parseFloat(i.quantity),

@@ -5,6 +5,7 @@ import { api } from "../../services/api";
 import { useApp } from "../../context/AppContext";
 import { Spinner } from "../ui/Spinner";
 import CatalogQrCard from "./CatalogQrCard";
+import { toNameCase } from "../../helpers";
 
 // Genera, muestra y desactiva el enlace público del catálogo. Vive en `settings`, clave
 // public_catalog_slug.
@@ -26,11 +27,16 @@ export default function PublicLinkModal({ open, onClose }) {
     const [whatsapp, setWhatsapp]     = useState("");
     const [ordersOn, setOrdersOn]     = useState(false);
     const [savedWhatsapp, setSavedWhatsapp] = useState("");
+    // WhatsApp propio de cada sede: [{ id, name, whatsapp, draft }]. Vacío = el de la empresa.
+    const [sedes, setSedes] = useState([]);
 
     useEffect(() => {
         if (!open) return;
         setLoading(true);
         setConfirmRevoke(false);
+        api.catalogLink.branches()
+            .then(r => setSedes((r.data || []).map(w => ({ ...w, whatsapp: w.whatsapp || "", draft: w.whatsapp || "" }))))
+            .catch(() => setSedes([]));
         Promise.all([api.catalogLink.get(), api.settings.getAll()])
             .then(([link, cfg]) => {
                 setToken(link.data?.slug || null);
@@ -60,6 +66,20 @@ export default function PublicLinkModal({ open, onClose }) {
             notify(nextOn ? "Pedidos por WhatsApp activados" : "Pedidos desactivados");
         } catch (e) { notify(e.message, "err"); }
         setWorking(false);
+    };
+
+    const setDraftSede = (id, draft) => setSedes(p => p.map(w => (w.id === id ? { ...w, draft } : w)));
+    // Sede que se está guardando, para su spinner.
+    const [guardandoSede, setGuardandoSede] = useState(null);
+    const guardarSede = async (w) => {
+        setGuardandoSede(w.id);
+        try {
+            const r = await api.catalogLink.saveBranchWhatsapp(w.id, w.draft);
+            const num = r.data?.whatsapp || "";
+            setSedes(p => p.map(x => (x.id === w.id ? { ...x, whatsapp: num, draft: num } : x)));
+            notify(num ? `WhatsApp de ${toNameCase(w.name)} guardado` : `${toNameCase(w.name)} usará el número general`);
+        } catch (e) { notify(e.message, "err"); }
+        setGuardandoSede(null);
     };
 
     const url = token ? `${window.location.origin}/catalogo/${token}` : "";
@@ -213,6 +233,52 @@ export default function PublicLinkModal({ open, onClose }) {
                                         : "Sin número no se pueden activar los pedidos."}
                                 </p>
                             </div>
+
+                            {/* Con varias sedes, cada una puede atender su propio WhatsApp: el
+                                cliente escribe al de la sucursal donde pidió. */}
+                            {sedes.length > 1 && (
+                                <div className="pt-3 border-t border-border/60 dark:border-white/[0.06]">
+                                    <div className="text-[12px] font-medium text-content-subtle">Número por sucursal</div>
+                                    <p className="text-[11px] font-semibold text-content-subtle mt-0.5 leading-relaxed">
+                                        Opcional. Vacío, la sucursal usa el número de arriba.
+                                    </p>
+                                    <div className="mt-2 space-y-2">
+                                        {sedes.map(w => {
+                                            const digitos = w.draft.replace(/\D/g, "");
+                                            const invalido = !!w.draft.trim() && digitos.length < 8;
+                                            const sucio = w.draft !== w.whatsapp;
+                                            return (
+                                                <div key={w.id}>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="w-28 shrink-0 text-[12px] font-semibold text-content dark:text-white truncate" title={toNameCase(w.name)}>
+                                                            {toNameCase(w.name)}
+                                                        </span>
+                                                        <input
+                                                            value={w.draft}
+                                                            onChange={e => setDraftSede(w.id, e.target.value)}
+                                                            placeholder={whatsappDigits || "58 414 5550000"}
+                                                            inputMode="tel"
+                                                            autoComplete="off"
+                                                            className="input h-8 text-[12px] flex-1 min-w-0"
+                                                        />
+                                                        <button
+                                                            onClick={() => guardarSede(w)}
+                                                            disabled={!sucio || invalido || guardandoSede !== null}
+                                                            className="h-8 px-3 rounded-lg btn-accent text-[11px] font-bold disabled:opacity-40 flex items-center gap-1.5"
+                                                        >
+                                                            {guardandoSede === w.id && <Spinner className="h-3 w-3" />}
+                                                            Guardar
+                                                        </button>
+                                                    </div>
+                                                    {invalido && (
+                                                        <p className="text-[11px] font-semibold text-danger mt-1 pl-[120px]">Faltan dígitos: con código de país.</p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* El enlace ya no es un secreto que se pueda rotar: lleva el nombre de

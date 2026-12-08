@@ -68,13 +68,21 @@ export default function OrderDetailModal({ order, onClose, fmt, baseCur, altCur,
     const items = order.items || [];
     const productos = items.reduce((a, it) => a + (Number.isFinite(it.subtotal) ? it.subtotal : (Number.isFinite(it.price) ? it.price * it.quantity : 0)), 0);
     const tono = STAGE_TONE[order.stage] || STAGE_TONE.enviado;
-    const pagado = order.paid || order.stage === "pagado";
-    const pagoTxt = pagado ? "Pagado"
-        : debe ? (sinAbono ? "Sin pagar" : `Falta ${fmt(order.owed, baseCur)}`)
-            : pagos.some(p => p.status === "pendiente") ? "Por confirmar"
-                : order.stage === "facturado" ? "Pendiente" : "Al entregar";
-    const waHref = whatsapp
-        ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola, les escribo por el pedido #${order.id}.`)}`
+    const anulado = order.stage === "anulado";
+    // Un pago reportado que la tienda ya confirmó cubre el pedido aunque todavía no esté
+    // facturado: decía "Al entregar" con el dinero ya recibido.
+    const confirmado = pagos.some(p => p.status === "confirmado");
+    const pagado = !anulado && (order.paid || order.stage === "pagado" || (confirmado && !debe));
+    const pagoTxt = anulado ? (confirmado ? "Recibido" : "No aplica")
+        : pagado ? "Pagado"
+            : debe ? (sinAbono ? "Sin pagar" : `Falta ${fmt(order.owed, baseCur)}`)
+                : pagos.some(p => p.status === "pendiente") ? "Por confirmar"
+                    : order.stage === "facturado" ? "Pendiente"
+                        : order.fulfillment === "delivery" ? "Al entregar" : "Al retirar";
+    // A la sede del pedido, si tiene número propio: el cliente pudo cambiar de sucursal después.
+    const numero = order.contact_whatsapp || whatsapp;
+    const waHref = numero
+        ? `https://wa.me/${numero}?text=${encodeURIComponent(`Hola, les escribo por el pedido #${order.id}.`)}`
         : null;
 
     return (

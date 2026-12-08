@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { publicApi } from "../services/api";
 import { swr, claveProductos } from "../services/publicCache";
 import { isIntegerUnit } from "../helpers/unitFormatter";
@@ -275,6 +275,12 @@ export function usePublicCatalog(token, initialProductId = null) {
     // elige tienda. Al revés, quien cerraba sesión volvía a la cédula pero ya no podía
     // cambiar de sucursal, porque la elección seguía guardada de la visita anterior.
     const branchGate = !!store && !gated && warehouses.length > 1 && (!branch || switchingBranch);
+    // Cada sede puede tener su WhatsApp: el botón flotante, la consulta por un producto, el pie
+    // y "Escribir a la tienda" van al de la sucursal elegida. Sin número propio, el de la empresa.
+    const tienda = useMemo(
+        () => (store && branch?.whatsapp ? { ...store, whatsapp: branch.whatsapp } : store),
+        [store, branch?.whatsapp],
+    );
 
     // Categorías (y el menú, que se arma a partir de ellas) según la sucursal.
     //
@@ -529,8 +535,8 @@ export function usePublicCatalog(token, initialProductId = null) {
 
     // Mensaje corto a propósito: el detalle ya está en el sistema del comercio. Esto solo
     // abre la conversación para que puedan responder y mandar la factura.
-    const waHref = (store?.whatsapp && placedOrder)
-        ? `https://wa.me/${store.whatsapp}?text=${encodeURIComponent(
+    const waHref = (tienda?.whatsapp && placedOrder)
+        ? `https://wa.me/${tienda.whatsapp}?text=${encodeURIComponent(
             `Hola, acabo de enviar el pedido #${placedOrder.id} a nombre de ${identity?.name || ""}.`
         )}`
         : null;
@@ -639,7 +645,7 @@ export function usePublicCatalog(token, initialProductId = null) {
         // tema
         dark, toggle,
         // tienda y catálogo
-        store, currencies, categories, products, total, error,
+        store: tienda, currencies, categories, products, total, error,
         banners, features, menu,
         search, setSearch, category, setCategory,
         loading, loadingMore, loadMore,

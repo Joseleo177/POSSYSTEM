@@ -282,7 +282,7 @@ export default function CheckoutSheet({
                                     )
                                 )}
                                 {mapa && (
-                                    <MapPicker skin={skin} initial={punto} onClose={() => setMapa(false)}
+                                    <MapPicker skin={skin} initial={punto} cerca={checkout.delivery_rate?.origin || null} onClose={() => setMapa(false)}
                                         onPick={(p) => { setPunto(p); setMapa(false); setGeo({ loading: false, error: null }); }} />
                                 )}
                                 {geo.error && <p className="text-[12px] text-red-600 dark:text-red-400">{geo.error}</p>}

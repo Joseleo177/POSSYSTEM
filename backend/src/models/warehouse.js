@@ -21,6 +21,8 @@ module.exports = (sequelize, DataTypes) => {
     // Ubicación de la sucursal: desde aquí se mide el delivery de los pedidos del catálogo.
     lat: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
     lng: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    // WhatsApp propio de la sucursal en el catálogo (solo dígitos). null = el de la empresa.
+    whatsapp: { type: DataTypes.STRING(20), allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
   }, {
     sequelize,

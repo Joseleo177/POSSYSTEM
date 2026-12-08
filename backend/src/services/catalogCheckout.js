@@ -133,7 +133,9 @@ async function configPublica(companyId, warehouseId = null, transaction) {
     // Sin métodos publicados no hay cómo pagar en línea: el pedido se paga al recibir.
     pay_later: ajustes.pay_later || opciones.length === 0,
     // Para que el cliente vea "desde Ref. X"; el monto de su punto lo da /delivery-quote.
-    delivery_rate: delivery ? { ...ajustes.tarifa, from: tienda.name } : null,
+    // `origin`: el mapa del cliente abre ahí y busca primero en esa zona (sin él, un "Bobare"
+    // buscado desde el centro por defecto salía en Bosnia). Es la puerta de la tienda: ya es pública.
+    delivery_rate: delivery ? { ...ajustes.tarifa, from: tienda.name, origin: { lat: tienda.lat, lng: tienda.lng } } : null,
     payment_options: opciones,
   };
 }

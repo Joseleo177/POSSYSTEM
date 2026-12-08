@@ -1,7 +1,7 @@
 const router    = require("express").Router();
 const crypto    = require("crypto");
 const rateLimit = require("express-rate-limit");
-const { Setting } = require("../models");
+const { Setting, Warehouse } = require("../models");
 const { runWithoutTenant } = require("../utils/tenantStorage");
 const { auth, permit } = require("../middleware/auth");
 const svc = require("../services/publicCatalogService");
@@ -323,6 +323,31 @@ adminRouter.post("/", auth, permit("config.edit"), async (req, res) => {
 adminRouter.delete("/", auth, permit("config.edit"), async (_req, res) => {
   await Setting.destroy({ where: { key: svc.SLUG_KEY } });
   res.json({ ok: true, message: "Catálogo público desactivado" });
+});
+
+// WhatsApp por sucursal: las sedes que atienden público con su número propio (null = usan el de
+// la empresa). Solo tiene sentido con más de una sede; la pantalla decide si lo muestra.
+const sedesConWhatsapp = (companyId) => Warehouse.findAll({
+  where: { company_id: companyId, active: true, sells: true },
+  attributes: ["id", "name", "whatsapp"],
+  order: [["sort_order", "ASC"], ["name", "ASC"]],
+  raw: true,
+});
+
+adminRouter.get("/branches", auth, permit("config.view"), async (req, res) => {
+  res.json({ ok: true, data: await sedesConWhatsapp(req.company_id) });
+});
+
+adminRouter.put("/branches/:id", auth, permit("config.edit"), async (req, res) => {
+  const w = await Warehouse.findOne({ where: { id: parseInt(req.params.id, 10) || 0, company_id: req.company_id } });
+  if (!w) return res.status(404).json({ ok: false, message: "Sucursal no encontrada" });
+  const raw = String(req.body?.whatsapp ?? "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (raw && (digits.length < 8 || digits.length > 20)) {
+    return res.status(400).json({ ok: false, message: "Número incompleto: con código de país, al menos 8 dígitos." });
+  }
+  await w.update({ whatsapp: digits || null });
+  res.json({ ok: true, data: { id: w.id, name: w.name, whatsapp: w.whatsapp } });
 });
 
 module.exports = { publicRouter: router, adminRouter };

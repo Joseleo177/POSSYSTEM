@@ -579,6 +579,9 @@ export const api = {
     get:    () => request("/catalog-link"),
     create: () => request("/catalog-link", { method: "POST" }),
     revoke: () => request("/catalog-link", { method: "DELETE" }),
+    // WhatsApp propio de cada sucursal (vacío = el de la empresa).
+    branches:          ()             => request("/catalog-link/branches"),
+    saveBranchWhatsapp: (id, whatsapp) => request(`/catalog-link/branches/${id}`, { method: "PUT", body: JSON.stringify({ whatsapp }) }),
   },
   // Carrusel de la vitrina pública. Los banners llevan archivos, así que van por multipart:
   // `fields` son los datos y `files` las imágenes que se hayan cambiado en esta edición.

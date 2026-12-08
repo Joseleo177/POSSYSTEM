@@ -37,7 +37,7 @@ export async function direccionDePunto(lat, lng) {
 }
 
 export default function MapPicker({
-    skin, initial = null, onClose, onPick,
+    skin, initial = null, cerca = null, onClose, onPick,
     titulo = "Punto de entrega", ayuda = "Mueve el mapa hasta que el pin quede en la puerta", accion = "Entregar en este punto",
 }) {
     const boxRef = useRef(null);
@@ -56,7 +56,9 @@ export default function MapPicker({
             try {
                 const L = await cargarLeaflet();
                 if (!vivo || !boxRef.current) return;
-                const inicio = initial || CENTRO_POR_DEFECTO;
+                // Sin punto previo, el mapa abre en la zona de la tienda (`cerca`), no en Caracas:
+                // el cliente casi siempre pide cerca de ella.
+                const inicio = initial || (cerca ? { ...cerca, zoom: 14 } : CENTRO_POR_DEFECTO);
                 const map = L.map(boxRef.current, { zoomControl: true, attributionControl: true })
                     .setView([inicio.lat, inicio.lng], initial ? 17 : inicio.zoom);
                 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -103,12 +105,22 @@ export default function MapPicker({
         if (texto.length < 3) return;
         setBuscando(true);
         try {
+            // Primero solo cerca de donde mira el mapa (~1,5° a cada lado, unos 160 km): el
+            // viewbox sin `bounded` apenas ordena, y "Bobare" traía Bosnia y Croacia. Si ahí no
+            // hay nada, se busca en todas partes: el cliente puede estar mirando otra ciudad.
             const c = mapRef.current?.getCenter();
-            const params = new URLSearchParams({ format: "json", limit: "5", q: texto, "accept-language": "es" });
-            // Se prefieren los resultados cerca de donde está mirando el mapa.
-            if (c) params.set("viewbox", `${c.lng - 1},${c.lat + 1},${c.lng + 1},${c.lat - 1}`);
-            const r = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
-            setResultados(r.ok ? await r.json() : []);
+            const consultar = async (cerca) => {
+                const params = new URLSearchParams({ format: "json", limit: "5", q: texto, "accept-language": "es" });
+                if (cerca) {
+                    params.set("viewbox", `${cerca.lng - 1.5},${cerca.lat + 1.5},${cerca.lng + 1.5},${cerca.lat - 1.5}`);
+                    params.set("bounded", "1");
+                }
+                const r = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+                return r.ok ? await r.json() : [];
+            };
+            let lista = c ? await consultar(c) : [];
+            if (!lista.length) lista = await consultar(null);
+            setResultados(lista);
         } catch {
             setResultados([]);
         } finally {

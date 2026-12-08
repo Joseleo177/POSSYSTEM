@@ -79,9 +79,10 @@ export async function reciboNominaAPdf(r, tienda = {}, { simbolo = "Ref.", color
     pdf.setFont("helvetica", "bold").setFontSize(12).setTextColor(25, 25, 25).text(r.persona || "", M, y + 2);
     y += 8;
     fila("Cédula", r.doc_id, M, y);
-    fila("Cargo", r.cargo, M + 50, y);
-    fila("Frecuencia", FRECUENCIA[r.frecuencia] || r.frecuencia, M + 100, y);
-    fila("Período", r.period_from ? `${fecha(r.period_from)} al ${fecha(r.period_to)}` : "—", M + 140, y);
+    // El período ("30/11/2026 al 06/12/2026") mide ~40 mm: su columna empieza antes para no salirse del margen.
+    fila("Cargo", r.cargo, M + 42, y);
+    fila("Frecuencia", FRECUENCIA[r.frecuencia] || r.frecuencia, M + 94, y);
+    fila("Período", r.period_from ? `${fecha(r.period_from)} al ${fecha(r.period_to)}` : "—", M + 132, y);
     y += 13;
 
     // ── Conceptos ──
