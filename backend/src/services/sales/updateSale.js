@@ -250,7 +250,7 @@ module.exports = async function updateSale(saleId, body, req) {
       if (product.is_combo) {
         const comboItems = await ProductComboItem.findAll({ where: { combo_id: product.id }, transaction });
         if (!comboItems.length) {
-          throw bad(`El combo "${product.name}" no tiene ingredientes configurados`);
+          throw bad(`El combo "${product.name}" no tiene ingredientes configurados: agrégaselos en Productos o desmárcalo como combo`);
         }
 
         // Se valida todo el combo antes de tocar nada: si falta un solo ingrediente, la

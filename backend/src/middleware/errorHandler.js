@@ -26,12 +26,17 @@ const errorHandler = (err, req, res, next) => {
   }
 
   // Business logic errors (thrown manually)
-  if (err.isOperational) {
-    return res.status(err.status || 400).json({ ok: false, message: err.message });
+  // Un error con status 4xx propio (el `bad()` de updateSale, por ejemplo) también es un rechazo
+  // de negocio: sin esto salía 500 "Error interno del servidor" y escondía el motivo.
+  const status = Number(err.status);
+  if (err.isOperational || (status >= 400 && status < 500)) {
+    return res.status(status || 400).json({ ok: false, message: err.message });
   }
 
-  // Known 4xx patterns from existing controllers
-  if (/insuficiente|no encontrado|requerido|inactiv/i.test(err.message)) {
+  // Known 4xx patterns from existing controllers. createSale lanza Error sin status; la misma
+  // lista que usa controllers/sales.js, porque las rondas de mesa (services/tables.js) llaman
+  // a createSale y caen aquí. El 17-12-2026 un combo sin ingredientes salía como 500.
+  if (/insuficiente|no encontrad|requerid|inválid|inactiv|no pertenece|depósito|insumo|variantes|ingredientes/i.test(err.message)) {
     return res.status(400).json({ ok: false, message: err.message });
   }
 

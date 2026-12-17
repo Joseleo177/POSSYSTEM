@@ -316,7 +316,7 @@ module.exports = async function createSale(body, req, { offline = null, waiterId
       } else if (product.is_combo) {
         const comboItems = await ProductComboItem.findAll({ where: { combo_id: product.id }, transaction });
         if (!comboItems || comboItems.length === 0) {
-          throw new Error(`El combo "${product.name}" no tiene ingredientes configurados`);
+          throw Object.assign(new Error(`El combo "${product.name}" no tiene ingredientes configurados: agrégaselos en Productos o desmárcalo como combo`), { status: 400 });
         }
 
         const ingredientsData = [];
